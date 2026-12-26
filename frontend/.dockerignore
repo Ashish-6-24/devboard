@@ -1,0 +1,29 @@
+# Build outputs & dependencies
+node_modules
+dist
+coverage/
+
+# Git / VCS
+.git
+.gitignore
+
+# Docker / Compose / Bake
+.dockerignore
+Dockerfile*
+compose*.yaml
+docker-compose*.yml
+docker-bake.hcl
+
+# Secrets & local env
+.env
+.env.*
+*.pem
+secrets/
+
+# CI / docs / logs / editor / OS
+.github/
+*.md
+*.log
+.vscode/
+.idea/
+.DS_Store
