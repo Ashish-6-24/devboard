@@ -1,0 +1,30 @@
+# Git / VCS
+.git
+.gitignore
+
+# Docker / Compose / Bake
+.dockerignore
+Dockerfile*
+compose*.yaml
+docker-compose*.yml
+docker-bake.hcl
+
+# Secrets & local env
+.env
+.env.*
+*.pem
+secrets/
+
+# Tests, local builds & logs
+*_test.go
+devboard-backend
+coverage.out
+*.log
+tmp/
+
+# CI / docs / editor / OS
+.github/
+*.md
+.vscode/
+.idea/
+.DS_Store
