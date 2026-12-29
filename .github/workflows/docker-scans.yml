@@ -4,6 +4,11 @@ name: Docker Scans
 
 on:
   workflow_call:
+    inputs:
+      image_tag:
+        description: Immutable image tag passed to frontend VITE_APP_VERSION so docker-push hits warm layers
+        default: dev
+        type: string
 
 permissions: {}
 
@@ -42,6 +47,11 @@ jobs:
           load: true
           push: false
           tags: devboard-${{ matrix.service }}:scan
+          # Match docker-push.yml build args so the prod frontend bundle is scanned and cached cleanly.
+          build-args: |
+            VITE_OTEL_ENABLED=true
+            VITE_OTEL_ENVIRONMENT=prod
+            VITE_APP_VERSION=${{ inputs.image_tag }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,scope=${{ matrix.service }},mode=max
 

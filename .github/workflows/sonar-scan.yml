@@ -26,48 +26,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      # Reuse coverage artifacts generated in parallel by code-tests.yml (avoids re-running all 3 toolchains).
+      - name: Download backend coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          go-version: '1.26'
-          check-latest: true
-          cache-dependency-path: backend/go.sum
+          name: coverage-backend
+          path: backend
 
-      - name: Run backend coverage
-        working-directory: backend
-        run: go test -coverprofile=coverage.out ./...
-
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - name: Download frontend coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          node-version: '26'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          name: coverage-frontend
+          path: frontend/coverage
 
-      - name: Run frontend coverage
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts --legacy-peer-deps
-          VITEST_VERSION="$(node -p "require('./node_modules/vitest/package.json').version")"
-          npm install --no-save --legacy-peer-deps "@vitest/coverage-v8@${VITEST_VERSION}"
-          npx vitest run --coverage --coverage.provider=v8 --coverage.reporter=lcov
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - name: Download AI service coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: ai-service/requirements-dev.lock
-
-      - name: Run AI service coverage
-        working-directory: ai-service
-        run: |
-          set -euo pipefail
-          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
-          pip install --only-binary :all: coverage
-          python -m coverage run --source=app -m pytest
-          python -m coverage xml -o coverage.xml
+          name: coverage-ai-service
+          path: ai-service
 
       # SonarCloud Free plan locks the project to built-in "Sonar way" (80% new_coverage)
       # and blocks custom gate binding via API (HTTP 403). Keep full scan + coverage upload

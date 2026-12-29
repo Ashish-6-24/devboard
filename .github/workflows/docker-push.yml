@@ -72,8 +72,8 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ inputs.image_tag }}
             ${{ env.IMAGE }}:latest
+          # Read-only cache: docker-scans.yml already wrote the exact warmed layers.
           cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,scope=${{ matrix.service }},mode=max
 
       - name: Write summary
         env:

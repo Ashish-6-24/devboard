@@ -73,8 +73,9 @@ jobs:
       contents: read
     uses: ./.github/workflows/dependency-scan.yml
 
-  # Uploads code quality/security metrics to SonarQube and waits for the quality gate.
+  # Uploads code quality/security metrics and coverage artifacts from code-tests to SonarCloud.
   sonar-scan:
+    needs: [code-tests]
     permissions:
       contents: read
     uses: ./.github/workflows/sonar-scan.yml
@@ -84,9 +85,12 @@ jobs:
 
   # Lints Dockerfiles, builds local images with cache, and blocks on CRITICAL/HIGH CVEs.
   docker-scans:
+    needs: [prep]
     permissions:
       contents: read
     uses: ./.github/workflows/docker-scans.yml
+    with:
+      image_tag: ${{ needs.prep.outputs.tag }}
 
   # Stage 2: runs only on main after EVERY Stage 1 check passes.
   # Reuses the BuildKit cache written by docker-scans so pushes are fast.

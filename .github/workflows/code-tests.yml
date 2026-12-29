@@ -32,9 +32,21 @@ jobs:
         working-directory: frontend
         run: npm ci --ignore-scripts --legacy-peer-deps
 
-      - name: Run Vitest
+      - name: Run Vitest with coverage
         working-directory: frontend
-        run: npm run test
+        run: |
+          set -euo pipefail
+          VITEST_VERSION="$(node -p "require('./node_modules/vitest/package.json').version")"
+          npm install --no-save --legacy-peer-deps "@vitest/coverage-v8@${VITEST_VERSION}"
+          npx vitest run --coverage --coverage.provider=v8 --coverage.reporter=lcov
+
+      - name: Upload frontend coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage-frontend
+          path: frontend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
 
   backend-test:
     name: Test backend (go test)
@@ -56,9 +68,17 @@ jobs:
           check-latest: true
           cache-dependency-path: backend/go.sum
 
-      - name: Run go test
+      - name: Run go test with coverage
         working-directory: backend
-        run: go test ./...
+        run: go test -coverprofile=coverage.out ./...
+
+      - name: Upload backend coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage-backend
+          path: backend/coverage.out
+          if-no-files-found: error
+          retention-days: 1
 
   ai-test:
     name: Test AI service (pytest)
@@ -80,9 +100,19 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements-dev.lock
 
-      - name: Run pytest
+      - name: Run pytest with coverage
         working-directory: ai-service
         run: |
           set -euo pipefail
           pip install --require-hashes --only-binary :all: -r requirements-dev.lock
-          python -m pytest
+          pip install --only-binary :all: coverage
+          python -m coverage run --source=app -m pytest
+          python -m coverage xml -o coverage.xml
+
+      - name: Upload AI service coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage-ai-service
+          path: ai-service/coverage.xml
+          if-no-files-found: error
+          retention-days: 1
