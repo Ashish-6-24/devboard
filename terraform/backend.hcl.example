@@ -1,0 +1,8 @@
+# Generate real values with: terraform -chdir=bootstrap output -raw backend_hcl > backend.hcl
+resource_group_name  = "devboard-tfstate-rg"
+storage_account_name = "<globally-unique-storage-account>"
+container_name       = "tfstate"
+key                  = "devboard/aks/terraform.tfstate"
+
+# Authenticates via Entra ID / `az login` instead of storing storage account keys.
+use_azuread_auth = true

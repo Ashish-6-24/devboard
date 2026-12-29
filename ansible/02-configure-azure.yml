@@ -1,0 +1,26 @@
+---
+# Configures Azure defaults and helpful shell shortcuts (no static keys written to disk).
+#   ansible-playbook -i inventory.ini 02-configure-azure.yml
+
+- name: Configure Azure defaults and the shell
+  hosts: devboard
+  become: true
+
+  tasks:
+    # Sets default Azure region, kubectl bash completion, and `k` alias for all logins.
+    - name: Add Azure region and kubectl shortcuts to the shell
+      ansible.builtin.copy:
+        content: |
+          export AZURE_LOCATION={{ azure_location }}
+          export ARM_LOCATION={{ azure_location }}
+          source <(kubectl completion bash)
+          alias k=kubectl
+        dest: /etc/profile.d/devboard.sh
+        mode: "0644"
+
+    # Remind operator to authenticate interactively (or use Managed Identity on an Azure VM).
+    - name: Show Azure login note
+      ansible.builtin.debug:
+        msg: >-
+          No static Azure credentials stored. Run `az login` (or `az login --identity`
+          if this VM has a Managed Identity attached), then verify with 04-verify.yml.

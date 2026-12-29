@@ -1,0 +1,22 @@
+---
+# Clones the DevBoard repo into the operator's home folder.
+#   ansible-playbook -i inventory.ini 03-clone-repo.yml
+
+- name: Clone the DevBoard repo
+  hosts: devboard
+  become: true
+
+  tasks:
+    - name: Clone the repo
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "/home/{{ login_user }}/devboard"
+        version: "{{ repo_branch }}"
+        # Keep false so re-running never overwrites local edits.
+        update: false
+      become: true
+      become_user: "{{ login_user }}"
+
+    - name: Confirm configured repo URL
+      ansible.builtin.debug:
+        msg: "Cloned {{ repo_url }} ({{ repo_branch }}) into /home/{{ login_user }}/devboard."

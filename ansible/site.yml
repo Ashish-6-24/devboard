@@ -1,0 +1,15 @@
+---
+# Runs all four playbooks in order for setting up an Azure AKS operator machine.
+#   ansible-playbook -i inventory.ini site.yml
+
+- name: Install the deployment tools
+  ansible.builtin.import_playbook: 01-install-tools.yml
+
+- name: Configure Azure defaults and the shell
+  ansible.builtin.import_playbook: 02-configure-azure.yml
+
+- name: Clone the DevBoard repo
+  ansible.builtin.import_playbook: 03-clone-repo.yml
+
+- name: Verify the machine is ready for AKS
+  ansible.builtin.import_playbook: 04-verify.yml

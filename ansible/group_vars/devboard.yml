@@ -1,0 +1,15 @@
+---
+# Shared settings read by all four Ansible playbooks (Azure AKS setup).
+
+# Default Azure region (matches terraform/terraform.tfvars).
+azure_location: westus2
+
+# SSH login user (uses current local user for localhost; set `azureuser` for an Azure Ubuntu VM).
+login_user: "{{ lookup('env', 'USER') }}"
+
+# Minor kubectl version installed from dl.k8s.io (matches your AKS cluster minor version).
+kubectl_version: v1.32
+
+# Your GitHub fork and branch that Argo CD deploys from.
+repo_url: https://github.com/Ashish-6-24/devboard.git
+repo_branch: main
