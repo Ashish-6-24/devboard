@@ -2,9 +2,9 @@
 
 # --- Base images (override or bump versions/digests in one place) ---
 ARG PYTHON_BUILDER_IMAGE=cgr.dev/chainguard/python:latest-dev
-ARG PYTHON_BUILDER_DIGEST=sha256:4c61dd87ad071360d0e20300b582792acdf241620ca7ff2e94d9906ef783fb98
+ARG PYTHON_BUILDER_DIGEST=sha256:5e91a3834913ff4e251b9ed79c1a9bb80e8bfb85c1a931a7f6955c49bdbb704b
 ARG PYTHON_RUNTIME_IMAGE=cgr.dev/chainguard/python:latest
-ARG PYTHON_RUNTIME_DIGEST=sha256:7a4e243d92ce8af16120ca813b7ce38df49cc2c1c1e90d7a605b32a7c12f9146
+ARG PYTHON_RUNTIME_DIGEST=sha256:5e04c143c732c2d329d4602ecda2a8939ec5f4928109e55e4f468fb45ec3fa5b
 
 FROM ${PYTHON_BUILDER_IMAGE}@${PYTHON_BUILDER_DIGEST} AS builder-base
 FROM ${PYTHON_RUNTIME_IMAGE}@${PYTHON_RUNTIME_DIGEST} AS runner-base
@@ -38,6 +38,9 @@ import subprocess; \
 out = subprocess.check_output(['opentelemetry-bootstrap', '-a', 'requirements'], text=True); \
 reqs = [l.split('==')[0].split('>=')[0].split('~=')[0].strip() for l in out.splitlines() if l.strip()]; \
 subprocess.check_call(['pip', 'show', *reqs], stdout=subprocess.DEVNULL) if reqs else None"
+
+# Remove pip from the runtime venv (not needed at runtime; eliminates vendored pip/_vendor/bom.cdx.json CVEs).
+RUN pip uninstall -y pip
 
 COPY --link --chown=65532:65532 app ./app
 
