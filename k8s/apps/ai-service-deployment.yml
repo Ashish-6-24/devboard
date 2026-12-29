@@ -52,7 +52,7 @@ spec:
       containers:
         - name: devboard-ai-service
 
-          image: ashish0624/devboard-ai-service:sha-0edb181 # managed by bump.yml (image)
+          image: ashish0624/devboard-ai-service:sha-1848da8 # managed by bump.yml (image)
           ports:
             - containerPort: 3005
               protocol: TCP
