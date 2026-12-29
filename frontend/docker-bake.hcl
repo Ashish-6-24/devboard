@@ -3,7 +3,7 @@ variable "TAG" {
 }
 
 variable "REGISTRY" {
-  default = "ghcr.io/<your-org>/devboard-frontend"
+  default = "ashish0624/devboard-frontend"
 }
 
 variable "VITE_OTEL_ENABLED" {
