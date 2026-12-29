@@ -1,14 +1,10 @@
-# Publishes all 3 images to Docker Hub after every check passes.
-# Runs only on pushes to main — PRs never receive DOCKERHUB_TOKEN.
+# Builds, Trivy-scans, and publishes all 3 images to Docker Hub on main in one job per service.
+# Runs only on pushes/dispatch to main — PRs use docker-scans.yml and never receive DOCKERHUB_TOKEN.
 name: Docker Push
 
 on:
   workflow_call:
     inputs:
-      image_tag:
-        description: Immutable image tag (e.g. sha-abc1234)
-        required: true
-        type: string
       platforms:
         description: Target platforms
         default: linux/amd64
@@ -21,7 +17,7 @@ permissions: {}
 
 jobs:
   push:
-    name: Build and push (${{ matrix.service }})
+    name: Build, scan and push (${{ matrix.service }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -38,6 +34,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Compute immutable tag
+        id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
       # Only install QEMU when arm64 is requested (amd64 builds natively on ubuntu-latest).
       - name: Set up QEMU
         if: contains(inputs.platforms, 'arm64')
@@ -46,7 +46,37 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      # Logs in to Docker Hub using your repo variable (username) and secret (access token).
+      # Build amd64 once locally (load: true) so Trivy gates the push before Docker Hub login exists.
+      # Writes type=gha cache so future PR and main runs stay warm.
+      - name: Build image (local scan only)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ${{ matrix.service }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: devboard-${{ matrix.service }}:scan
+          # Only frontend/Dockerfile consumes these VITE_* build args.
+          build-args: |
+            VITE_OTEL_ENABLED=true
+            VITE_OTEL_ENVIRONMENT=prod
+            VITE_APP_VERSION=${{ steps.tag.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+      # Blocks the push if any fixable HIGH or CRITICAL vulnerability is found.
+      # Add justified false positives/accepted risks to .trivyignore.yaml in the repo root.
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: devboard-${{ matrix.service }}:scan
+          trivyignores: .trivyignore.yaml
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      # Authenticate only after build and Trivy succeed (least exposure window for DOCKERHUB_TOKEN).
       - name: Login to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -54,8 +84,9 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # provenance + sbom attach signed build metadata and a package list to each image.
-      # cache-from reuses the warm BuildKit layers created earlier by docker-scans.yml.
-      - name: Build and push image
+      # On single-arch linux/amd64, reuses the hot local BuildKit cache directly (no type=gha round-trip).
+      # Multi-arch workflow_dispatch builds the extra arm64 platform after amd64 already passed Trivy.
+      - name: Push scanned image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -64,21 +95,18 @@ jobs:
           push: true
           provenance: true
           sbom: true
-          # Only frontend/Dockerfile consumes these VITE_* build args.
           build-args: |
             VITE_OTEL_ENABLED=true
             VITE_OTEL_ENVIRONMENT=prod
-            VITE_APP_VERSION=${{ inputs.image_tag }}
+            VITE_APP_VERSION=${{ steps.tag.outputs.tag }}
           tags: |
-            ${{ env.IMAGE }}:${{ inputs.image_tag }}
+            ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
             ${{ env.IMAGE }}:latest
-          # Read-only cache: docker-scans.yml already wrote the exact warmed layers.
-          cache-from: type=gha,scope=${{ matrix.service }}
 
       - name: Write summary
         env:
           IMG: ${{ env.IMAGE }}
-          TAG: ${{ inputs.image_tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
           PLATFORMS: ${{ inputs.platforms }}
         run: |

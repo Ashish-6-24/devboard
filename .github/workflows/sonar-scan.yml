@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Reuse coverage artifacts generated in parallel by code-tests.yml (avoids re-running all 3 toolchains).
+      # Reuse coverage artifacts generated in parallel by checks.yml (avoids re-running all 3 toolchains).
       - name: Download backend coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

@@ -1,6 +1,6 @@
-# Runs unit tests for frontend, backend, and AI service as 3 parallel jobs for speed.
-# Caching (npm, Go, pip) keeps each service test run fast and reproducible.
-name: Code Tests
+# Runs lint, unit tests (with coverage), and dependency SCA for each service as 3 parallel jobs.
+# Each language checks out, sets up its runtime, and installs dependencies once.
+name: Code Checks
 
 on:
   workflow_call:
@@ -8,8 +8,8 @@ on:
 permissions: {}
 
 jobs:
-  frontend-test:
-    name: Test frontend (Vitest)
+  frontend:
+    name: Check frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -20,7 +20,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Frontend: runs Vitest unit tests using cached, locked npm dependencies.
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -31,6 +30,15 @@ jobs:
       - name: Install npm packages
         working-directory: frontend
         run: npm ci --ignore-scripts --legacy-peer-deps
+
+      - name: Run ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      # Audit locked dependencies before adding @vitest/coverage-v8 at runtime.
+      - name: Run npm audit
+        working-directory: frontend
+        run: npm audit --audit-level=high
 
       - name: Run Vitest with coverage
         working-directory: frontend
@@ -48,8 +56,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  backend-test:
-    name: Test backend (go test)
+  backend:
+    name: Check backend
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -60,13 +68,29 @@ jobs:
         with:
           persist-credentials: false
 
-      # Backend: runs Go unit tests on the latest 1.26 patch release.
+      # "1.26" + check-latest picks the newest patched Go release (avoids stale stdlib CVEs).
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.26'
           check-latest: true
           cache-dependency-path: backend/go.sum
+
+      - name: Check gofmt
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files are not gofmt-formatted:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      # go vet warms the local Go build cache reused by go test and govulncheck.
+      - name: Run go vet
+        working-directory: backend
+        run: go vet ./...
 
       - name: Run go test with coverage
         working-directory: backend
@@ -80,8 +104,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  ai-test:
-    name: Test AI service (pytest)
+      - name: Run govulncheck
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  ai-service:
+    name: Check AI service
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -92,7 +120,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # AI service: runs pytest using cached, hash-verified dev wheels.
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -100,11 +127,23 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements-dev.lock
 
+      - name: Install Python dev packages
+        working-directory: ai-service
+        run: 'pip install --require-hashes --only-binary :all: -r requirements-dev.lock'
+
+      - name: Run ruff
+        working-directory: ai-service
+        run: ruff check .
+
+      # Audit locked runtime packages before installing coverage at runtime.
+      - name: Run pip-audit
+        working-directory: ai-service
+        run: pip-audit --require-hashes -r requirements.lock
+
       - name: Run pytest with coverage
         working-directory: ai-service
         run: |
           set -euo pipefail
-          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
           pip install --only-binary :all: coverage
           python -m coverage run --source=app -m pytest
           python -m coverage xml -o coverage.xml

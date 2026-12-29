@@ -1,4 +1,4 @@
-# Runs Semgrep SAST in a pinned container so :latest updates can never break or tamper with CI.
+# Lints all Dockerfiles once with Hadolint and runs Semgrep SAST in a digest-pinned container.
 # --severity ERROR --error fails the pipeline on real security findings; --metrics=off sends no telemetry.
 name: SAST
 
@@ -9,23 +9,36 @@ permissions: {}
 
 jobs:
   semgrep:
-    name: SAST - Semgrep
+    name: SAST - Hadolint and Semgrep
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-    container:
-      # Digest-pinned for reproducible, tamper-resistant scans (Dependabot bumps this weekly).
-      image: docker.io/semgrep/semgrep:latest@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
+      # Run on the host runner so Hadolint builds once for all Dockerfiles instead of once per matrix leg.
+      - name: Lint Dockerfiles (Hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+          recursive: 'true'
+
+      # Digest-pinned for reproducible, tamper-resistant scans.
       - name: Run Semgrep
-        run: >-
-          semgrep scan
-          --config p/golang --config p/javascript --config p/react --config p/python
-          --config p/dockerfile --config p/owasp-top-ten --config p/secrets
-          --severity ERROR --error --metrics=off .
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint semgrep \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/src \
+            -v "$PWD:/src:ro" \
+            -w /src \
+            docker.io/semgrep/semgrep:latest@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
+            scan \
+            --config p/golang --config p/javascript --config p/react --config p/python \
+            --config p/dockerfile --config p/owasp-top-ten --config p/secrets \
+            --severity ERROR --error --metrics=off .

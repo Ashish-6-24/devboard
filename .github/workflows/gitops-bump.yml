@@ -4,11 +4,6 @@ name: GitOps Bump
 
 on:
   workflow_call:
-    inputs:
-      image_tag:
-        description: Immutable image tag (e.g. sha-abc1234)
-        required: true
-        type: string
 
 permissions: {}
 
@@ -18,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # updates k8s/ and helm/ image tags
     # Prevent concurrent pushes from racing on the same branch.
     concurrency:
       group: gitops-bump
@@ -33,10 +28,10 @@ jobs:
       # Only updates lines ending with "# managed by bump.yml (...)" so nothing else is touched.
       - name: Update image lines
         env:
-          TAG: ${{ inputs.image_tag }}
           DH_USER: ${{ vars.DOCKERHUB_USERNAME }}
         run: |
           set -euo pipefail
+          TAG="sha-${GITHUB_SHA::7}"
           [ -n "$DH_USER" ] || { echo "::error::repository variable DOCKERHUB_USERNAME is empty"; exit 1; }
           case "$TAG" in sha-*) ;; *) echo "::error::tag must look like sha-<commit>, got '$TAG'"; exit 1;; esac
 
@@ -62,10 +57,10 @@ jobs:
       # Stages only k8s/ and helm/, then retries with rebase if another push raced us.
       - name: Commit and push
         env:
-          TAG: ${{ inputs.image_tag }}
           BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          TAG="sha-${GITHUB_SHA::7}"
           if git diff --quiet -- k8s helm; then
             echo "Deploy files already use ${TAG}; nothing to commit."
             exit 0

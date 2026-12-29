@@ -28,20 +28,7 @@ concurrency:
 permissions: {}
 
 jobs:
-  # Stage 1: run every check at the same time (faster feedback) + compute the image tag once.
-  # None of these jobs wait for each other, so the slowest single job sets Stage 1 time.
-  prep:
-    name: Compute image tag
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - name: Compute immutable tag
-        id: tag
-        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
+  # Stage 1: run every fast check in parallel; each language sets up and installs once.
   # Scans git history for accidentally committed secrets (API keys, tokens, passwords).
   secret-scanning:
     permissions:
@@ -49,33 +36,29 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/secret-scanning.yml
 
-  # Runs code linters for frontend, backend, and AI service in parallel.
-  code-quality:
+  # Runs lint, unit tests (with coverage), and SCA for frontend, backend, and AI service in parallel.
+  checks:
     permissions:
       contents: read
-    uses: ./.github/workflows/code-quality.yml
+    uses: ./.github/workflows/checks.yml
 
-  # Runs unit tests for all three services in parallel.
-  code-tests:
-    permissions:
-      contents: read
-    uses: ./.github/workflows/code-tests.yml
-
-  # Scans source code with Semgrep for common security bugs (OWASP, Dockerfile, secrets).
+  # Lints all Dockerfiles once with Hadolint and scans source code with Semgrep.
   sast:
     permissions:
       contents: read
     uses: ./.github/workflows/sast.yml
 
-  # Checks third-party packages for known CVEs (npm audit, govulncheck, pip-audit).
-  dependency-scan:
+  # Pull requests only: builds locally (literal push: false, no secrets) and blocks on CRITICAL/HIGH CVEs.
+  docker-pr-scan:
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: ./.github/workflows/dependency-scan.yml
+    uses: ./.github/workflows/docker-scans.yml
 
-  # Uploads code quality/security metrics and coverage artifacts from code-tests to SonarCloud.
+  # Runs in parallel with docker-push while SonarCloud Free plan is non-blocking (no qualitygate.wait=true).
+  # Re-add sonar-scan to gitops-bump.needs once qualitygate.wait=true is re-enabled.
   sonar-scan:
-    needs: [code-tests]
+    needs: [checks]
     permissions:
       contents: read
     uses: ./.github/workflows/sonar-scan.yml
@@ -83,25 +66,14 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
-  # Lints Dockerfiles, builds local images with cache, and blocks on CRITICAL/HIGH CVEs.
-  docker-scans:
-    needs: [prep]
-    permissions:
-      contents: read
-    uses: ./.github/workflows/docker-scans.yml
-    with:
-      image_tag: ${{ needs.prep.outputs.tag }}
-
-  # Stage 2: runs only on main after EVERY Stage 1 check passes.
-  # Reuses the BuildKit cache written by docker-scans so pushes are fast.
+  # Stage 2 (main only): builds once, Trivy-scans, logs in, and pushes after all fast checks pass.
   docker-push:
-    needs: [prep, secret-scanning, code-quality, code-tests, sast, dependency-scan, sonar-scan, docker-scans]
+    needs: [secret-scanning, checks, sast]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/docker-push.yml
     with:
-      image_tag: ${{ needs.prep.outputs.tag }}
       platforms: ${{ inputs.platforms || 'linux/amd64' }}
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -109,10 +81,8 @@ jobs:
   # Stage 3: updates the image tag in k8s/ and helm/ manifests so Argo CD deploys it.
   # This is the ONLY job allowed to write back to the repo (contents: write).
   gitops-bump:
-    needs: [prep, docker-push]
+    needs: [docker-push]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
-      contents: write
+      contents: write # updates k8s/ and helm/ image tags
     uses: ./.github/workflows/gitops-bump.yml
-    with:
-      image_tag: ${{ needs.prep.outputs.tag }}
