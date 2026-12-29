@@ -26,6 +26,48 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Run backend coverage
+        working-directory: backend
+        run: go test -coverprofile=coverage.out ./...
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Run frontend coverage
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --legacy-peer-deps
+          npm install --no-save --legacy-peer-deps @vitest/coverage-v8
+          npx vitest run --coverage --coverage.provider=v8 --coverage.reporter=lcov
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: ai-service/requirements-dev.lock
+
+      - name: Run AI service coverage
+        working-directory: ai-service
+        run: |
+          set -euo pipefail
+          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+          pip install --only-binary :all: coverage
+          python -m coverage run --source=app -m pytest
+          python -m coverage xml -o coverage.xml
+
       # qualitygate.wait=true fails the job if the SonarQube quality gate fails.
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
