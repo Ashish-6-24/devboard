@@ -1,0 +1,99 @@
+# Scoped exceptions for intentional / non-applicable Trivy findings.
+# Every entry is pinned to exact file path(s) so new issues elsewhere still fail.
+misconfigurations:
+  - id: KSV-0125
+    paths:
+      - k8s/apps/ai-service-deployment.yml
+      - k8s/apps/backend-deployment.yml
+      - k8s/apps/frontend-deployment.yml
+      - helm/devboard/templates/apps/ai-service-deployment.yaml
+      - helm/devboard/templates/apps/backend-deployment.yaml
+      - helm/devboard/templates/apps/frontend-deployment.yaml
+      - gitops/ollama/deployment.yaml
+    statement: "App/Ollama images live on Docker Hub (not yet moved to a private ACR/GHCR registry)."
+
+  - id: DS-0026
+    paths:
+      - backend/Dockerfile
+      - frontend/Dockerfile
+    statement: "Distroless runtime images managed by Kubernetes readiness/liveness probes."
+
+  - id: KSV-0011
+    paths:
+      - k8s/database/postgres-statefulset.yml
+      - helm/devboard/templates/apps/ai-service-deployment.yaml
+      - helm/devboard/templates/apps/backend-deployment.yaml
+      - helm/devboard/templates/apps/frontend-deployment.yaml
+      - helm/devboard/templates/database/postgres-statefulset.yaml
+      - gitops/ollama/deployment.yaml
+    statement: "CPU limit intentionally omitted for Burstable QoS to avoid CPU throttling."
+
+  - id: KSV-0012
+    paths:
+      - gitops/ollama/deployment.yaml
+    statement: "Official ollama/ollama:0.12.6 runs as root by default; verify UID before changing with PVC /root/.ollama."
+
+  - id: KSV-0020
+    paths:
+      - k8s/database/postgres-statefulset.yml
+      - helm/devboard/templates/database/postgres-statefulset.yaml
+      - gitops/ollama/deployment.yaml
+    statement: "postgres:16-alpine uses built-in non-root UID 70; ollama uses image default UID until tested on PVC."
+
+  - id: KSV-0021
+    paths:
+      - k8s/database/postgres-statefulset.yml
+      - helm/devboard/templates/database/postgres-statefulset.yaml
+      - gitops/ollama/deployment.yaml
+    statement: "postgres:16-alpine uses built-in non-root GID 70; ollama uses image default GID until tested on PVC."
+
+  # --- Terraform (Azure AKS dev cluster) scoped exceptions ---
+  - id: AZU-0040
+    paths:
+      - terraform/aks.tf
+    statement: "Azure Monitor / Log Analytics skipped on dev cluster to avoid extra cost; in-cluster observability lives in gitops/observability/."
+
+  - id: AZU-0041
+    paths:
+      - terraform/aks.tf
+    statement: "Set api_server_authorized_ip_ranges in terraform/terraform.tfvars to your public IP/32 before production."
+
+  - id: AZU-0065
+    paths:
+      - terraform/aks.tf
+    statement: "Public AKS API endpoint kept for direct kubectl/port-forward access without a VPN or bastion."
+
+  - id: AZU-0067
+    paths:
+      - terraform/aks.tf
+    statement: "Uses Azure platform-managed disk encryption on dev cluster (no CMK DiskEncryptionSet)."
+
+  - id: AZU-0012
+    paths:
+      - terraform/bootstrap/main.tf
+    statement: "Local laptop runs terraform init/apply; restrict network_rules.default_action=Deny with ip_rules/VNet in prod."
+
+  - id: AZU-0057
+    paths:
+      - terraform/bootstrap/main.tf
+    statement: "Storage diagnostic logging skipped on dev state bucket to limit cost."
+
+  - id: AZU-0058
+    paths:
+      - terraform/bootstrap/main.tf
+    statement: "Uses LRS instead of GRS on dev state bucket to minimize storage cost."
+
+  - id: AZU-0060
+    paths:
+      - terraform/bootstrap/main.tf
+    statement: "Bootstrap state uses platform-managed encryption (CMK would create a circular dependency)."
+
+  - id: AZU-0013
+    paths:
+      - terraform/secrets.tf
+    statement: "Key Vault stays reachable from operator laptop for az keyvault secret set; add network_acls Deny + ip_rules/private endpoint in prod."
+
+  - id: AZU-0016
+    paths:
+      - terraform/secrets.tf
+    statement: "purge_protection_enabled=false on dev cluster so destroy/re-apply does not lock the vault name; enable in prod."

@@ -155,3 +155,34 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# --- Go ---
+/backend/devboard-backend
+
+# --- Python ---
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# --- Local / OS / Editor ---
+.DS_Store
+*.local
+.scratch/
+.vscode/
+.trunk/
+
+# --- Terraform (Azure AKS) ---
+terraform/**/.terraform/
+*.tfstate
+*.tfstate.*
+# Match both '*.tfplan' and plain 'tfplan' (default output of `terraform plan -out=tfplan`).
+*.tfplan
+tfplan
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
+# Generated per-user backend config with your globally unique Storage Account name.
+terraform/backend.hcl
+*.auto.tfvars
+# Keep .terraform.lock.hcl and terraform.tfvars committed on purpose.

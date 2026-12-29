@@ -1,0 +1,47 @@
+# --- Build artifacts & caches ---
+node_modules/
+dist/
+.vite/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+coverage/
+*.lcov
+*.log
+
+# --- Git, Docker & IaC (never send secrets or cluster config into image builds) ---
+.git/
+.gitignore
+.dockerignore
+Dockerfile*
+compose*.yaml
+docker-compose*.yml
+docker-bake.hcl
+terraform/
+k8s/
+helm/
+gitops/
+ansible/
+scripts/
+
+# --- Secrets & local env ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.tfstate
+*.tfstate.*
+backend.hcl
+
+# --- CI, docs, editor & OS files ---
+.github/
+.vscode/
+.idea/
+.scratch/
+.trunk/
+README.md
+Deploy.md
+.DS_Store
+*.local
