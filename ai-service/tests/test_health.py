@@ -58,4 +58,6 @@ def test_format_tasks_empty():
 
 def test_format_tasks_lines():
     out = _format_tasks_for_prompt([{"id": 1, "status": "todo", "priority": "high", "title": "X"}])
-    assert "#1" in out and "todo/high" in out and "X" in out
+    assert "#1" in out
+    assert "todo/high" in out
+    assert "X" in out

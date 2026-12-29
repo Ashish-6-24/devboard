@@ -14,14 +14,16 @@ FROM ${NODE_RUNTIME_IMAGE}@${NODE_RUNTIME_DIGEST} AS runner-base
 # ------------------------------------------------------------------------------
 FROM builder-base AS builder
 
-WORKDIR /app
+# /home/node is already owned by node (65532:65532); mkdir before WORKDIR keeps it non-root.
+RUN mkdir -p /home/node/app
+WORKDIR /home/node/app
 
 # Copy manifests first so source edits don't invalidate npm ci cache.
-COPY --link package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci --legacy-peer-deps
+COPY --link --chown=65532:65532 package.json package-lock.json ./
+RUN --mount=type=cache,target=/home/node/.npm,uid=65532,gid=65532 \
+    npm ci --ignore-scripts --legacy-peer-deps
 
-COPY --link . .
+COPY --link --chown=65532:65532 . .
 
 # Browser tracing is baked in at build time (Vite replaces import.meta.env).
 # Kept after npm ci so version/env bumps never re-install dependencies.
@@ -42,9 +44,9 @@ FROM runner-base AS runner
 
 WORKDIR /app
 
-COPY --link --from=builder /app/dist ./dist
-COPY --link --from=builder /app/node_modules ./node_modules
-COPY --link --from=builder /app/vite.preview.config.js ./vite.config.js
+COPY --link --from=builder /home/node/app/dist ./dist
+COPY --link --from=builder /home/node/app/node_modules ./node_modules
+COPY --link --from=builder /home/node/app/vite.preview.config.js ./vite.config.js
 
 USER 65532:65532
 

@@ -28,7 +28,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("ai-service")
 
-app = Flask(__name__)
+app = Flask(__name__)  # NOSONAR: stateless JSON/SSE API with no cookies or sessions, so CSRF does not apply.
 
 # The Go backend exposes GET /tasks?project_id=N -> {"tasks": [...]}.
 TASK_SERVICE_URL = os.environ.get("TASK_SERVICE_URL", "http://backend:8080").rstrip("/")
@@ -152,7 +152,7 @@ def summarise():
     try:
         tasks = _fetch_tasks(project_id)
     except TaskFetchError as err:
-        log.error("task context unavailable: %s", err)
+        log.exception("task context unavailable")
         ai_requests_total.labels("summarise", "503").inc()
         return jsonify({"error": str(err)}), 503
 
@@ -182,7 +182,7 @@ def ask():
     try:
         tasks = _fetch_tasks(project_id)
     except TaskFetchError as err:
-        log.error("task context unavailable: %s", err)
+        log.exception("task context unavailable")
         ai_requests_total.labels("ask", "503").inc()
         return jsonify({"error": str(err)}), 503
 

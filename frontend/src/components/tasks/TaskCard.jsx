@@ -13,13 +13,14 @@ export function TaskCard({
 }) {
   const due = task.due_date ? new Date(task.due_date).toLocaleDateString() : null;
   return (
-    <article
+    <button
+      type="button"
       draggable={draggable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={onClick}
       data-testid={`task-card-${task.id}`}
-      className={`db-card px-4 py-3.5 hover:border-accent/40 transition group ${
+      className={`db-card w-full text-left px-4 py-3.5 hover:border-accent/40 transition group ${
         draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
       }`}
     >
@@ -49,6 +50,6 @@ export function TaskCard({
           </span>
         )}
       </div>
-    </article>
+    </button>
   );
 }

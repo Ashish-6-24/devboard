@@ -105,6 +105,13 @@ body {
 .db-rise-2 { animation-delay:  60ms; }
 .db-rise-3 { animation-delay: 100ms; }
 
+@media (prefers-reduced-motion: reduce) {
+  .db-rise,
+  .streaming-cursor::after {
+    animation: none;
+  }
+}
+
 /* Scrollbar styling — only on the WebKit/Blink path; Firefox uses scrollbar-color */
 ::-webkit-scrollbar         { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track   { background: transparent; }

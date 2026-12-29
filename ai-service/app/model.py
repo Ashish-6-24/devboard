@@ -67,6 +67,31 @@ def check_model_runner() -> dict:
         }
 
 
+def _read_error_snippet(response: httpx.Response) -> str:
+    try:
+        return response.read().decode("utf-8", errors="replace")[:512]
+    except Exception:
+        return "<could not read body>"
+
+
+def _extract_sse_content(raw: str) -> str | None:
+    """Parse one SSE line; return decoded text chunk, '[DONE]', or None."""
+    if not raw or not raw.startswith("data: "):
+        return None
+    data = raw[6:]
+    if data == "[DONE]":
+        return "[DONE]"
+    try:
+        obj = json.loads(data)
+    except json.JSONDecodeError:
+        return None
+    choices = obj.get("choices") or []
+    if not choices:
+        return None
+    delta = choices[0].get("delta") or {}
+    return delta.get("content") or None
+
+
 def stream_chat(messages: list[dict]) -> Iterable[str]:
     """Stream OpenAI-style chat completions. Yields decoded text chunks."""
     payload = {
@@ -76,48 +101,25 @@ def stream_chat(messages: list[dict]) -> Iterable[str]:
         "temperature": 0.4,
     }
 
-    with httpx.Client(timeout=httpx.Timeout(300.0, connect=10.0)) as client:
-        with client.stream(
+    with (
+        httpx.Client(timeout=httpx.Timeout(300.0, connect=10.0)) as client,
+        client.stream(
             "POST",
             f"{MODEL_API_BASE}/chat/completions",
             json=payload,
             headers=_auth_headers(),
-        ) as r:
-            if r.status_code != 200:
-                try:
-                    snippet = r.read().decode("utf-8", errors="replace")[:512]
-                except Exception:
-                    snippet = "<could not read body>"
-                log.error("upstream model error %s: %s", r.status_code, snippet)
-                # Raise, don't yield.
-                #
-                # This used to yield the string "[model-error status=404]" as
-                # ordinary stream text, with HTTP 200 — so a dead model server
-                # was indistinguishable from a bad answer. Nothing could tell
-                # them apart: not the user, not the logs, not the metrics.
-                #
-                # Raising hands control to _sse()'s except block, which emits a
-                # real `data: {"error": ...}` frame (already rendered by
-                # useAIStream.js), logs a traceback, and — once tracing is on —
-                # marks the span ERROR so it shows up in the RED dashboard.
-                raise RuntimeError(
-                    f"model server returned HTTP {r.status_code}: {snippet}"
-                )
-            for raw in r.iter_lines():
-                if not raw:
-                    continue
-                if raw.startswith("data: "):
-                    data = raw[6:]
-                    if data == "[DONE]":
-                        return
-                    try:
-                        obj = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    choices = obj.get("choices") or []
-                    if not choices:
-                        continue
-                    delta = choices[0].get("delta") or {}
-                    chunk = delta.get("content")
-                    if chunk:
-                        yield chunk
+        ) as r,
+    ):
+        if r.status_code != 200:
+            snippet = _read_error_snippet(r)
+            log.error("upstream model error %s: %s", r.status_code, snippet)
+            # Raise so _sse() emits a real error frame instead of fake HTTP 200 text.
+            raise RuntimeError(
+                f"model server returned HTTP {r.status_code}: {snippet}"
+            )
+        for raw in r.iter_lines():
+            chunk = _extract_sse_content(raw)
+            if chunk == "[DONE]":
+                return
+            if chunk:
+                yield chunk

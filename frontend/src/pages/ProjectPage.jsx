@@ -31,6 +31,15 @@ export function ProjectPage() {
     : allTasks;
   const source = data?.source;
 
+  let content;
+  if (isLoading) {
+    content = <div className="db-card p-6 text-center text-ink-400 text-[13px]">Loading…</div>;
+  } else if (view === 'board') {
+    content = <KanbanBoard projectId={projectId} tasks={tasks} />;
+  } else {
+    content = <TaskList tasks={tasks} />;
+  }
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-7 space-y-5">
       {/* page header */}
@@ -87,13 +96,7 @@ export function ProjectPage() {
 
       {/* content */}
       <div className="db-rise db-rise-2">
-        {isLoading ? (
-          <div className="db-card p-6 text-center text-ink-400 text-[13px]">Loading…</div>
-        ) : view === 'board' ? (
-          <KanbanBoard projectId={projectId} tasks={tasks} />
-        ) : (
-          <TaskList tasks={tasks} />
-        )}
+        {content}
       </div>
 
       <TaskCreateModal projectId={projectId} open={modal} onClose={() => setModal(false)} />

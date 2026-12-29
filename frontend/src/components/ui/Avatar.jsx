@@ -12,7 +12,9 @@ function initials(name = '') {
 
 function colorFor(name = '') {
   let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
+  for (let i = 0; i < name.length; i++) {
+    h = Math.trunc(Math.imul(h, 31) + name.codePointAt(i));
+  }
   return PALETTE[Math.abs(h) % PALETTE.length];
 }
 

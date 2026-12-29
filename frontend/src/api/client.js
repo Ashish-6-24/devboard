@@ -3,6 +3,10 @@
 // goes straight to the Go backend through the gateway under /api.
 
 async function request(path, { method = 'GET', body, headers = {} } = {}) {
+  // Restrict requests to same-origin relative API paths to prevent SSRF/CSRF.
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) {
+    throw new Error('Invalid API path');
+  }
   const res = await fetch(path, {
     method,
     headers: {
@@ -15,7 +19,7 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
-    const error = new Error((data && data.error) || `HTTP ${res.status}`);
+    const error = new Error(data?.error || `HTTP ${res.status}`);
     error.status = res.status;
     error.data = data;
     throw error;

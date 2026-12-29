@@ -23,7 +23,7 @@ import (
 
 	"github.com/XSAM/otelsql"
 	"github.com/gin-gonic/gin"
-	_ "github.com/lib/pq"
+	_ "github.com/lib/pq" // Register PostgreSQL driver with database/sql.
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
@@ -59,7 +59,10 @@ func main() {
 	shutdownTracing := initTracing(context.Background())
 	defer shutdownTracing()
 
-	dsn := env("POSTGRES_URL", "postgres://devboard:devboard@localhost:5432/devboard?sslmode=disable")
+	dsn := os.Getenv("POSTGRES_URL")
+	if dsn == "" {
+		log.Fatal("[backend] FATAL: POSTGRES_URL environment variable is required")
+	}
 
 	var err error
 	// otelsql.Open instead of sql.Open: it wraps the driver so every query
@@ -169,7 +172,10 @@ func listTasks(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "project_id is required"})
 		return
 	}
-	rows, err := db.QueryContext(c.Request.Context(), taskSelect+` WHERE project_id = $1 ORDER BY id`, projectID)
+	rows, err := db.QueryContext(c.Request.Context(),
+		`SELECT id, title, COALESCE(description,''), project_id, assignee_id,
+			status, priority, due_date, created_at, updated_at
+		   FROM tasks WHERE project_id = $1 ORDER BY id`, projectID)
 	if err != nil {
 		fail(c, err)
 		return
@@ -206,7 +212,9 @@ func createTask(c *gin.Context) {
 	}
 	row := db.QueryRowContext(c.Request.Context(),
 		`INSERT INTO tasks (title, description, project_id, status, priority)
-		 VALUES ($1, $2, $3, $4, $5)`+taskReturning,
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id, title, COALESCE(description,''), project_id, assignee_id,
+			status, priority, due_date, created_at, updated_at`,
 		body.Title, body.Description, body.ProjectID, body.Status, body.Priority,
 	)
 	task, err := scanTask(row)
@@ -223,36 +231,33 @@ func updateTask(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 		return
 	}
-	var patch map[string]interface{}
+	var patch struct {
+		Title       *string `json:"title"`
+		Description *string `json:"description"`
+		Status      *string `json:"status"`
+		Priority    *string `json:"priority"`
+	}
 	if err := c.ShouldBindJSON(&patch); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
-
-	// Whitelist the columns a PATCH may touch — never trust raw keys in SQL.
-	allowed := map[string]bool{
-		"title": true, "description": true, "status": true, "priority": true,
-	}
-	sets := []string{}
-	args := []interface{}{}
-	i := 1
-	for k, v := range patch {
-		if !allowed[k] {
-			continue
-		}
-		sets = append(sets, k+"=$"+strconv.Itoa(i))
-		args = append(args, v)
-		i++
-	}
-	if len(sets) == 0 {
+	if patch.Title == nil && patch.Description == nil && patch.Status == nil && patch.Priority == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no updatable fields"})
 		return
 	}
-	args = append(args, id)
 
-	query := "UPDATE tasks SET " + join(sets, ", ") +
-		" WHERE id=$" + strconv.Itoa(i) + taskReturning
-	row := db.QueryRowContext(c.Request.Context(), query, args...)
+	// Static parameterized UPDATE: nil pointers keep the existing column value.
+	row := db.QueryRowContext(c.Request.Context(),
+		`UPDATE tasks SET
+			title       = COALESCE($1, title),
+			description = COALESCE($2, description),
+			status      = COALESCE($3, status),
+			priority    = COALESCE($4, priority)
+		 WHERE id = $5
+		 RETURNING id, title, COALESCE(description,''), project_id, assignee_id,
+			status, priority, due_date, created_at, updated_at`,
+		patch.Title, patch.Description, patch.Status, patch.Priority, id,
+	)
 	task, err := scanTask(row)
 	if err == sql.ErrNoRows {
 		c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
@@ -273,7 +278,9 @@ func searchTasks(c *gin.Context) {
 		return
 	}
 	rows, err := db.QueryContext(c.Request.Context(),
-		taskSelect+` WHERE project_id = $1 AND title ILIKE '%' || $2 || '%' ORDER BY id`,
+		`SELECT id, title, COALESCE(description,''), project_id, assignee_id,
+			status, priority, due_date, created_at, updated_at
+		   FROM tasks WHERE project_id = $1 AND title ILIKE '%' || $2 || '%' ORDER BY id`,
 		projectID, q)
 	if err != nil {
 		fail(c, err)
@@ -289,13 +296,7 @@ func searchTasks(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": tasks})
 }
 
-// --- shared SQL + scanning helpers ---
-
-const taskSelect = `SELECT id, title, COALESCE(description,''), project_id, assignee_id,
-	status, priority, due_date, created_at, updated_at FROM tasks`
-
-const taskReturning = ` RETURNING id, title, COALESCE(description,''), project_id, assignee_id,
-	status, priority, due_date, created_at, updated_at`
+// --- shared scanning helpers ---
 
 type scannable interface {
 	Scan(dest ...interface{}) error
@@ -329,17 +330,6 @@ func scanTasks(rows *sql.Rows) ([]Task, error) {
 		tasks = append(tasks, t)
 	}
 	return tasks, rows.Err()
-}
-
-func join(parts []string, sep string) string {
-	out := ""
-	for i, p := range parts {
-		if i > 0 {
-			out += sep
-		}
-		out += p
-	}
-	return out
 }
 
 func fail(c *gin.Context, err error) {

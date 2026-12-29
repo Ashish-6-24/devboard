@@ -110,27 +110,35 @@ function SidebarItem({ to, label, icon: Icon, accent, compact }) {
           : 'text-ink-950 dark:text-ink-100 hover:bg-ink-50 dark:hover:bg-white/5'}`
       }
     >
-      {({ isActive }) => (
-        <>
-          {isActive && (
-            <span
-              aria-hidden
-              className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r bg-accent"
+      {({ isActive }) => {
+        let iconClass = '';
+        if (isActive) {
+          iconClass = 'text-accent dark:text-accent';
+        } else if (accent) {
+          iconClass = 'text-accent';
+        }
+        return (
+          <>
+            {isActive && (
+              <span
+                aria-hidden
+                className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r bg-accent"
+              />
+            )}
+            <Icon
+              size={15}
+              stroke={1.6}
+              className={iconClass}
             />
-          )}
-          <Icon
-            size={15}
-            stroke={1.6}
-            className={isActive ? 'text-accent dark:text-accent' : (accent ? 'text-accent' : '')}
-          />
-          <span className={`flex-1 min-w-0 truncate ${compact ? 'text-[12.5px]' : ''}`}>
-            {label}
-          </span>
-          {isActive && (
-            <IconChevronRight size={12} stroke={2} className="text-accent opacity-70" />
-          )}
-        </>
-      )}
+            <span className={`flex-1 min-w-0 truncate ${compact ? 'text-[12.5px]' : ''}`}>
+              {label}
+            </span>
+            {isActive && (
+              <IconChevronRight size={12} stroke={2} className="text-accent opacity-70" />
+            )}
+          </>
+        );
+      }}
     </NavLink>
   );
 }

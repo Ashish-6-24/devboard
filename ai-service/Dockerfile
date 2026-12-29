@@ -17,23 +17,29 @@ FROM builder-base AS builder
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PATH="/opt/venv/bin:${PATH}"
+    PATH="/home/nonroot/venv/bin:${PATH}"
 
-WORKDIR /src
+# /home/nonroot is already owned by nonroot (65532:65532); mkdir before WORKDIR keeps it non-root.
+RUN mkdir -p /home/nonroot/src
+WORKDIR /home/nonroot/src
 
 # Create an isolated virtualenv so only runtime packages are copied to runner.
-RUN python -m venv /opt/venv
+RUN python -m venv /home/nonroot/venv
 
 # Copy lockfile first so app code changes never re-run pip install.
-COPY --link requirements.lock ./
-RUN --mount=type=cache,target=/root/.cache/pip \
+COPY --link --chown=65532:65532 requirements.lock ./
+RUN --mount=type=cache,target=/home/nonroot/.cache/pip,uid=65532,gid=65532 \
     pip install --require-hashes --only-binary :all: -r requirements.lock
 
 # Drift guard: fail the build if opentelemetry-bootstrap expects a package
 # missing from requirements.lock (POSIX/distroless-safe, no bash required).
-RUN python -c "import subprocess; reqs = [l.split('==')[0].split('>=')[0].split('~=')[0].strip() for l in subprocess.check_output(['opentelemetry-bootstrap', '-a', 'requirements'], text=True).splitlines() if l.strip()]; subprocess.check_call(['pip', 'show', *reqs], stdout=subprocess.DEVNULL) if reqs else None"
+RUN python -c "\
+import subprocess; \
+out = subprocess.check_output(['opentelemetry-bootstrap', '-a', 'requirements'], text=True); \
+reqs = [l.split('==')[0].split('>=')[0].split('~=')[0].strip() for l in out.splitlines() if l.strip()]; \
+subprocess.check_call(['pip', 'show', *reqs], stdout=subprocess.DEVNULL) if reqs else None"
 
-COPY --link app ./app
+COPY --link --chown=65532:65532 app ./app
 
 # -----------------------------------------------------------------------------
 # Runner stage: distroless Python image (no shell, no apk/apt/curl, non-root)
@@ -42,12 +48,12 @@ FROM runner-base AS runner
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/opt/venv/bin:${PATH}"
+    PATH="/home/nonroot/venv/bin:${PATH}"
 
 WORKDIR /app
 
-COPY --link --from=builder /opt/venv /opt/venv
-COPY --link --from=builder /src/app ./app
+COPY --link --from=builder --chown=65532:65532 /home/nonroot/venv /home/nonroot/venv
+COPY --link --from=builder --chown=65532:65532 /home/nonroot/src/app ./app
 
 USER 65532:65532
 

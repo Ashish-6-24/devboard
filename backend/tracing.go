@@ -8,11 +8,11 @@
 // Neither approach is simply better, and that trade-off is the lesson of
 // chapter 12:
 //
-//   Python's magic is invisible when it works — and invisible when it breaks.
-//   ("Why are there no spans?" has no stack trace.)
+//	Python's magic is invisible when it works — and invisible when it breaks.
+//	("Why are there no spans?" has no stack trace.)
 //
-//   This is explicit and greppable. It is also 60 lines you have to maintain,
-//   and it is why every function below takes a context.Context.
+//	This is explicit and greppable. It is also 60 lines you have to maintain,
+//	and it is why every function below takes a context.Context.
 package main
 
 import (
@@ -41,7 +41,9 @@ func initTracing(ctx context.Context) func() {
 	exp, err := otlptracegrpc.New(ctx)
 	if err != nil {
 		log.Printf("[backend] tracing disabled: %v", err)
-		return func() {}
+		return func() {
+			// No-op: tracing failed to initialize, so nothing to shut down.
+		}
 	}
 
 	// resource.WithFromEnv() reads OTEL_SERVICE_NAME and
