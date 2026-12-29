@@ -36,7 +36,7 @@ spec:
         runAsGroup: 65532
       containers:
       - name: devboard-backend
-        image: ashish0624/devboard-backend:sha-c8ca191 # managed by bump.yml (image)
+        image: ashish0624/devboard-backend:sha-6b77357 # managed by bump.yml (image)
         ports:
           - containerPort: 8080
         env:
