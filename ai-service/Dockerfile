@@ -37,10 +37,8 @@ RUN python -c "\
 import subprocess; \
 out = subprocess.check_output(['opentelemetry-bootstrap', '-a', 'requirements'], text=True); \
 reqs = [l.split('==')[0].split('>=')[0].split('~=')[0].strip() for l in out.splitlines() if l.strip()]; \
-subprocess.check_call(['pip', 'show', *reqs], stdout=subprocess.DEVNULL) if reqs else None"
-
-# Remove pip from the runtime venv (not needed at runtime; eliminates vendored pip/_vendor/bom.cdx.json CVEs).
-RUN pip uninstall -y pip
+subprocess.check_call(['pip', 'show', *reqs], stdout=subprocess.DEVNULL) if reqs else None" \
+    && pip uninstall -y pip
 
 COPY --link --chown=65532:65532 app ./app
 
