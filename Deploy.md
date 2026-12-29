@@ -40,14 +40,28 @@ terraform output -raw backend_hcl > ../backend.hcl
 
 ---
 
-## 3. Provision AKS, VNet, Key Vault, Workload Identity & Argo CD
+## 3. Provision AKS, VNet, Key Vault & Workload Identity
 
-Edit `terraform/terraform.tfvars` first (`key_vault_name`, `location`, and optionally `api_server_authorized_ip_ranges` with your IP `/32`), then:
+Edit `terraform/terraform.tfvars` first (`key_vault_name`, `location`, `node_vm_size`, `node_max_count`, and optionally `api_server_authorized_ip_ranges` with your IPv4 `/32` — when left empty, Terraform looks up your current IPv4 via `https://ipv4.icanhazip.com`).
+
+> If you want to reuse an existing Key Vault instead of creating a new one, put `create_key_vault = false` and `key_vault_resource_group_name = "<existing-rg>"` in a gitignored `terraform/local.auto.tfvars`.
 
 ```bash
 cd terraform
 terraform init -backend-config=backend.hcl
-terraform apply
+terraform plan -out=tfplan
+terraform apply tfplan
+```
+
+Install **Argo CD** from the separate `terraform/addons/` layer (keeps the `helm` provider out of the infra state so fresh applies never hit a chicken-and-egg error):
+
+```bash
+cd addons
+cp backend.hcl.example backend.hcl   # fill in your storage_account_name
+terraform init -backend-config=backend.hcl
+terraform plan -out=tfplan
+terraform apply tfplan
+cd ..
 ```
 
 Connect `kubectl` and read the generated outputs:
@@ -67,6 +81,12 @@ Run the generated command from Terraform outputs (keeps passwords out of `.tfsta
 ```bash
 terraform output -raw set_postgres_secret
 # Run the printed `az keyvault secret set ...` command
+```
+
+If Key Vault returns `ForbiddenByFirewall`, allow your current IPv4 first:
+
+```bash
+az keyvault network-rule add --name <key-vault-name> --resource-group <kv-rg> --ip-address "$(curl -4 -s https://icanhazip.com)/32"
 ```
 
 Update `gitops/external-secrets/cluster-secret-store.yaml` with your `key_vault_uri`, and update `gitops/cert-manager/clusterissuers.yaml` with your email. Commit and push to `main`.
@@ -127,11 +147,22 @@ terraform -chdir=terraform validate
 
 ---
 
-## 8. Teardown Order (Destroy Bootstrap Last)
+## 8. Teardown (Recommended: one-command script)
+
+Preview what will be deleted first, then run the teardown:
+
+```bash
+DRY_RUN=1 ./scripts/cluster-down.sh     # preview only (no changes)
+KEEP_STATE=1 ./scripts/cluster-down.sh  # delete AKS, keep Terraform state RG
+./scripts/cluster-down.sh               # delete AKS + state RG and verify nothing remains
+```
+
+Manual order (if tearing down by hand — destroy addons and bootstrap last):
 
 ```bash
 kubectl delete -f gitops/argocd/devboard-helm.yaml
 kubectl delete -f gitops/argocd/platform.yaml
-cd terraform && terraform destroy
+cd terraform/addons && terraform destroy
+cd .. && terraform destroy
 cd bootstrap && terraform destroy
 ```
