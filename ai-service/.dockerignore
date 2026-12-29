@@ -1,0 +1,36 @@
+# Python / tests / local env
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+tests/
+ruff.toml
+lock.sh
+requirements-dev.lock
+coverage/
+*.log
+
+# Git / VCS
+.git
+.gitignore
+
+# Docker / Compose / Bake
+.dockerignore
+Dockerfile*
+compose*.yaml
+docker-compose*.yml
+docker-bake.hcl
+
+# Secrets & local env
+.env
+.env.*
+*.pem
+secrets/
+
+# CI / docs / editor / OS
+.github/
+*.md
+.vscode/
+.idea/
+.DS_Store
