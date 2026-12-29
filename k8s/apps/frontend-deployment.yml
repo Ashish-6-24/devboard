@@ -37,7 +37,7 @@ spec:
         runAsGroup: 65532
       containers:
       - name: devboard-frontend
-        image: ashish0624/devboard-frontend:sha-a643e6b # managed by bump.yml (image)
+        image: ashish0624/devboard-frontend:sha-0edb181 # managed by bump.yml (image)
         # Port the frontend server listens on inside the container.
         ports:
         - containerPort: 4173
