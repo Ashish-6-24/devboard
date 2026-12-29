@@ -1,0 +1,4 @@
+# Disables Argo CD built-in TLS — safe ONLY behind port-forward or a TLS-terminating proxy/Gateway.
+configs:
+  params:
+    server.insecure: true

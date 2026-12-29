@@ -1,0 +1,22 @@
+# App-of-Apps root: syncs every platform Application inside gitops/argocd/platform.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/Ashish-6-24/devboard.git
+    targetRevision: main
+    path: gitops/argocd/platform
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -1,0 +1,26 @@
+# Wave 5: deploys the local Ollama LLM server (separate namespace, RWO 10Gi model PVC).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ollama
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/Ashish-6-24/devboard.git
+    targetRevision: main
+    path: gitops/ollama
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ollama
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

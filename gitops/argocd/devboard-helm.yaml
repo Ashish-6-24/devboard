@@ -1,0 +1,42 @@
+# Argo CD Application deploying the Helm chart stack into namespace devboard-helm.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: devboard-helm
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/Ashish-6-24/devboard.git
+    targetRevision: main
+    path: helm/devboard
+    helm:
+      releaseName: devboard
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: devboard-helm
+
+  # Ignore HPA-managed replica count so Argo CD never resets autoscaled pods.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+
+  syncPolicy:
+    automated:
+      prune: true      # delete resources removed from Git
+      selfHeal: true   # revert manual kubectl drift back to Git
+    syncOptions:
+      - CreateNamespace=true
+      # Also skip overwriting ignored fields during sync (keeps HPA replicas intact).
+      - RespectIgnoreDifferences=true
+    # Auto-retry transient CRD/network startup races instead of getting stuck red.
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

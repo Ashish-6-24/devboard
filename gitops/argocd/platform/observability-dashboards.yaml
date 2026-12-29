@@ -1,0 +1,26 @@
+# Wave 4: deploys Grafana dashboard ConfigMaps picked up by the Grafana sidecar.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-dashboards
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/Ashish-6-24/devboard.git
+    targetRevision: main
+    path: gitops/observability/dashboards
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

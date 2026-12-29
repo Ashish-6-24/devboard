@@ -1,0 +1,5 @@
+# Dedicated namespace isolating the Ollama LLM server and its 10Gi model PVC.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ollama

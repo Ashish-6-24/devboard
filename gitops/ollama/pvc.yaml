@@ -1,0 +1,13 @@
+# Persistent 10Gi Azure Disk caching pulled LLM weights so restarts don't re-download them.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  namespace: ollama
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: managed-csi # Changed from AWS gp3 for AKS
+  resources:
+    requests:
+      storage: 10Gi

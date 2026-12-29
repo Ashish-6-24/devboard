@@ -1,0 +1,132 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: ollama
+  labels:
+    app: ollama
+spec:
+  replicas: 1
+  strategy:
+    # Single ReadWriteOnce volume — never run two Ollama pods at once.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ollama
+  template:
+    metadata:
+      labels:
+        app: ollama
+    spec:
+      # Ollama never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      # Prevent injected *_SERVICE_HOST / *_PORT_* env vars from clashing.
+      enableServiceLinks: false
+      # Allow in-flight model generation to finish before force-kill.
+      terminationGracePeriodSeconds: 600
+      # Opt into the runtime's default syscall filter instead of Unconfined.
+      # Note: verify non-root UID/readOnlyRootFilesystem against /root/.ollama PVC before enabling.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Pre-pulls the configured model onto the PVC before the main server starts.
+        - name: pull-model
+          image: ollama/ollama:0.12.6
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              /bin/ollama serve &
+              pid=$!
+              until ollama list >/dev/null 2>&1; do sleep 1; done
+              ollama pull "$OLLAMA_MODEL"
+              kill $pid          # hand the volume to the real container
+          env:
+            - name: OLLAMA_MODEL
+              value: llama3.2:1b
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            # Immutable rootfs; /root/.ollama is a PVC and /tmp is an emptyDir below.
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /root/.ollama
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: ollama
+          # Pinned tag: :latest forces pullPolicy Always -> Docker Hub rate limit -> ImagePullBackOff.
+          image: ollama/ollama:0.12.6
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 11434
+          env:
+            - name: OLLAMA_MODEL
+              value: llama3.2:1b
+            - name: OLLAMA_KEEP_ALIVE
+              value: "-1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
+            - name: OLLAMA_NUM_PARALLEL
+              value: "1"
+          # Waits up to 5 min for a cold model volume before failing startup.
+          startupProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          # Inference is CPU-bound; reserve 1 core and bound memory to prevent node OOM.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "1500m"
+              memory: 4Gi
+              ephemeral-storage: 1Gi
+          securityContext:
+            # Block setuid privilege gain and privileged mode; drop all Linux capabilities.
+            allowPrivilegeEscalation: false
+            privileged: false
+            # Immutable rootfs; /root/.ollama is a PVC and /tmp is an emptyDir below.
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /root/.ollama
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: ollama-models
+        - name: tmp
+          emptyDir: {}
