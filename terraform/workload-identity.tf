@@ -17,7 +17,7 @@ resource "azurerm_federated_identity_credential" "external_secrets" {
 
 # Least-privilege RBAC: read-only access to secrets in this Key Vault (cannot create/delete).
 resource "azurerm_role_assignment" "external_secrets_kv_reader" {
-  scope                = azurerm_key_vault.this.id
+  scope                = local.key_vault_id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = azurerm_user_assigned_identity.external_secrets.principal_id
 }

@@ -1,0 +1,7 @@
+resource_group_name  = "devboard-tfstate-rg"
+storage_account_name = "<globally-unique-storage-account>"
+container_name       = "tfstate"
+key                  = "devboard/addons/terraform.tfstate"
+
+# Authenticates via Entra ID / `az login` instead of storing storage account keys.
+use_azuread_auth = true

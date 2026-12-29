@@ -29,6 +29,4 @@ resource "helm_release" "argocd" {
       }
     })
   ]
-
-  depends_on = [azurerm_kubernetes_cluster.aks]
 }

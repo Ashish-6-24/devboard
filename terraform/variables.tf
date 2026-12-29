@@ -76,22 +76,20 @@ variable "key_vault_name" {
   default     = "devboard-keyvault"
 }
 
-variable "postgres_secret_name" {
-  description = "Key Vault secret name (no slashes allowed). Must match k8s/ and helm/devboard/values.yaml."
-  type        = string
-  default     = "devboard-postgres"
-}
-
-# --- GitOps (Argo CD) ---
-
-variable "enable_argocd" {
-  description = "Install Argo CD via Helm from Terraform. Set false to install manually."
+variable "create_key_vault" {
+  description = "Create a new Key Vault (default true). Set false locally to reuse an existing Key Vault."
   type        = bool
   default     = true
 }
 
-variable "argocd_chart_version" {
-  description = "Pinned argo-cd Helm chart version for reproducible installs."
+variable "key_vault_resource_group_name" {
+  description = "Resource group of the existing Key Vault (used only when create_key_vault = false)."
   type        = string
-  default     = "10.3.0"
+  default     = ""
+}
+
+variable "postgres_secret_name" {
+  description = "Key Vault secret name (no slashes allowed). Must match k8s/ and helm/devboard/values.yaml."
+  type        = string
+  default     = "devboard-postgres"
 }

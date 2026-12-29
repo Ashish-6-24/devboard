@@ -183,6 +183,6 @@ tfplan
 crash.log
 crash.*.log
 # Generated per-user backend config with your globally unique Storage Account name.
-terraform/backend.hcl
+terraform/**/backend.hcl
 *.auto.tfvars
 # Keep .terraform.lock.hcl and terraform.tfvars committed on purpose.

@@ -6,10 +6,10 @@ cluster_name        = "devboard-aks"
 # Leave null for Azure's default GA version, or pin e.g. "1.32" from `az aks get-versions`.
 kubernetes_version = null
 
-# Node sizing for DevBoard + Argo CD + cert-manager + ESO (max_count=4 leaves room for Ollama/observability).
-node_vm_size      = "Standard_D2s_v3"
+# Node sizing matched to westus2 4-vCPU subscription quota (2 x Standard_D2s_v5 = 4 vCPU, 16 GiB max).
+node_vm_size      = "Standard_D2s_v5"
 node_min_count    = 1
-node_max_count    = 4
+node_max_count    = 2
 node_disk_size_gb = 64
 
 # set your own IP CIDR (e.g. ["x.x.x.x/32"]) to restrict AKS API server access.

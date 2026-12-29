@@ -47,6 +47,8 @@ resource "azurerm_kubernetes_cluster" "aks" {
     network_plugin_mode = "overlay"
     network_policy      = "azure"
     load_balancer_sku   = "standard"
+    service_cidr        = "10.2.0.0/16"
+    dns_service_ip      = "10.2.0.10"
   }
 
   tags = local.tags

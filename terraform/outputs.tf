@@ -19,12 +19,12 @@ output "oidc_issuer_url" {
 
 output "key_vault_name" {
   description = "Azure Key Vault name"
-  value       = azurerm_key_vault.this.name
+  value       = local.key_vault_name
 }
 
 output "key_vault_uri" {
   description = "Paste into gitops/external-secrets/cluster-secret-store.yaml (spec.provider.azurekv.vaultUrl)"
-  value       = azurerm_key_vault.this.vault_uri
+  value       = local.key_vault_uri
 }
 
 output "external_secrets_client_id" {
@@ -54,7 +54,7 @@ output "set_postgres_secret" {
   value       = <<-EOT
     PGPASS=$(openssl rand -hex 32)
     az keyvault secret set \
-      --vault-name ${azurerm_key_vault.this.name} \
+      --vault-name ${local.key_vault_name} \
       --name ${var.postgres_secret_name} \
       --value "$(jq -nc --arg p "$PGPASS" '{username:"devboard", password:$p, dbname:"devboard"}')"
   EOT

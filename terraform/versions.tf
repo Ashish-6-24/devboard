@@ -9,12 +9,6 @@ terraform {
       version = "~> 4.0"
     }
 
-    # Installs Argo CD onto the AKS cluster using Helm 3.x attribute syntax.
-    helm = {
-      source  = "hashicorp/helm"
-      version = "~> 3.0"
-    }
-
     # Looks up the caller's current public IP dynamically for AKS API allowlisting.
     http = {
       source  = "hashicorp/http"
