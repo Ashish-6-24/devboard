@@ -1,0 +1,86 @@
+# Publishes all 3 images to Docker Hub after every check passes.
+# Runs only on pushes to main — PRs never receive DOCKERHUB_TOKEN.
+name: Docker Push
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: Immutable image tag (e.g. sha-abc1234)
+        required: true
+        type: string
+      platforms:
+        description: Target platforms
+        default: linux/amd64
+        type: string
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  push:
+    name: Build and push (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, ai-service]
+    env:
+      IMAGE: ${{ vars.DOCKERHUB_USERNAME }}/devboard-${{ matrix.service }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Only install QEMU when arm64 is requested (amd64 builds natively on ubuntu-latest).
+      - name: Set up QEMU
+        if: contains(inputs.platforms, 'arm64')
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      # Logs in to Docker Hub using your repo variable (username) and secret (access token).
+      - name: Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # provenance + sbom attach signed build metadata and a package list to each image.
+      # cache-from reuses the warm BuildKit layers created earlier by docker-scans.yml.
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ${{ matrix.service }}
+          platforms: ${{ inputs.platforms }}
+          push: true
+          provenance: true
+          sbom: true
+          # Only frontend/Dockerfile consumes these VITE_* build args.
+          build-args: |
+            VITE_OTEL_ENABLED=true
+            VITE_OTEL_ENVIRONMENT=prod
+            VITE_APP_VERSION=${{ inputs.image_tag }}
+          tags: |
+            ${{ env.IMAGE }}:${{ inputs.image_tag }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+      - name: Write summary
+        env:
+          IMG: ${{ env.IMAGE }}
+          TAG: ${{ inputs.image_tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          echo "Pushed \`${IMG}:${TAG}\` (\`${DIGEST}\`, ${PLATFORMS})" >> "$GITHUB_STEP_SUMMARY"

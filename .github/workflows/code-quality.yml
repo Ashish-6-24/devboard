@@ -1,0 +1,99 @@
+# Runs linters for frontend, backend, and AI service as 3 parallel jobs for speed.
+# Caching (npm, Go, pip) avoids re-downloading packages on every commit.
+name: Code Quality
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  frontend-lint:
+    name: Lint frontend (ESLint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Frontend: uses locked deps (npm ci) and caches ~/.npm to stay fast.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install npm packages
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+
+      - name: Run ESLint
+        working-directory: frontend
+        run: npm run lint
+
+  backend-lint:
+    name: Lint backend (gofmt, go vet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Backend: "1.26" + check-latest picks the newest patched Go release (avoids stale stdlib CVEs).
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Check gofmt
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files are not gofmt-formatted:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet
+        working-directory: backend
+        run: go vet ./...
+
+  ai-lint:
+    name: Lint AI service (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # AI service: caches pip wheels and installs only hash-verified binary packages.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: ai-service/requirements-dev.lock
+
+      - name: Run ruff
+        working-directory: ai-service
+        run: |
+          set -euo pipefail
+          pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+          ruff check .

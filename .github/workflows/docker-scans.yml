@@ -1,0 +1,58 @@
+# Builds and scans all 3 Docker images in parallel on every PR and push.
+# Nothing is pushed to a registry here — this job only lints, builds, caches, and scans.
+name: Docker Scans
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  image-scan:
+    name: Hadolint + Trivy (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, ai-service]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Lint Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: ${{ matrix.service }}/Dockerfile
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      # Chainguard base images require no registry login on PRs.
+      # Writes the layer cache so docker-push.yml hits warm layers.
+      - name: Build image (local scan only)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ${{ matrix.service }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: devboard-${{ matrix.service }}:scan
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+      # Fails the job if any fixable HIGH or CRITICAL vulnerability is found.
+      # Add justified false positives/accepted risks to .trivyignore.yaml in the repo root.
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: devboard-${{ matrix.service }}:scan
+          trivyignores: .trivyignore.yaml
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

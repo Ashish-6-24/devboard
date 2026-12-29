@@ -1,0 +1,83 @@
+# Updates the image tag in k8s/ and helm/ manifests after docker-push succeeds.
+# Commits with [skip ci] so the push does NOT trigger an infinite CI loop.
+name: GitOps Bump
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: Immutable image tag (e.g. sha-abc1234)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  bump:
+    name: Update image tags and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Prevent concurrent pushes from racing on the same branch.
+    concurrency:
+      group: gitops-bump
+      cancel-in-progress: false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      # Only updates lines ending with "# managed by bump.yml (...)" so nothing else is touched.
+      - name: Update image lines
+        env:
+          TAG: ${{ inputs.image_tag }}
+          DH_USER: ${{ vars.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          [ -n "$DH_USER" ] || { echo "::error::repository variable DOCKERHUB_USERNAME is empty"; exit 1; }
+          case "$TAG" in sha-*) ;; *) echo "::error::tag must look like sha-<commit>, got '$TAG'"; exit 1;; esac
+
+          for pair in \
+            "k8s/apps/backend-deployment.yml:devboard-backend" \
+            "k8s/apps/frontend-deployment.yml:devboard-frontend" \
+            "k8s/apps/ai-service-deployment.yml:devboard-ai-service"; do
+            file="${pair%%:*}"; name="${pair##*:}"
+            image="${DH_USER}/${name}:${TAG}"
+            [ -f "$file" ] || { echo "::error::$file not found"; exit 1; }
+            sed -i -E "s|^([[:space:]]+image:[[:space:]]*).*(# managed by bump.yml \(image\))\$|\1${image} \2|" "$file"
+            grep -q "image: ${image} # managed by bump.yml" "$file" \
+              || { echo "::error::image line was not updated in $file"; exit 1; }
+          done
+
+          VALUES=helm/devboard/values.yaml
+          [ -f "$VALUES" ] || { echo "::error::$VALUES not found"; exit 1; }
+          sed -i -E "s|^([[:space:]]+tag:[[:space:]]*).*(# managed by bump.yml \(tag\))\$|\1\"${TAG}\" \2|" "$VALUES"
+          n="$(grep -c "tag: \"${TAG}\" # managed by bump.yml" "$VALUES" || true)"
+          [ "$n" = "3" ] || { echo "::error::expected 3 tag lines updated in $VALUES, got $n"; exit 1; }
+          git --no-pager diff -- k8s helm
+
+      # Stages only k8s/ and helm/, then retries with rebase if another push raced us.
+      - name: Commit and push
+        env:
+          TAG: ${{ inputs.image_tag }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- k8s helm; then
+            echo "Deploy files already use ${TAG}; nothing to commit."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add k8s helm
+          git commit -m "ci: deploy ${TAG} [skip ci]"
+
+          for i in 1 2 3; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            echo "Push rejected (attempt ${i}); retrying..."
+            sleep $((i * 5))
+          done
+          exit 1
