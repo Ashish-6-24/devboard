@@ -49,7 +49,8 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --legacy-peer-deps
-          npm install --no-save --legacy-peer-deps @vitest/coverage-v8
+          VITEST_VERSION="$(node -p "require('./node_modules/vitest/package.json').version")"
+          npm install --no-save --legacy-peer-deps "@vitest/coverage-v8@${VITEST_VERSION}"
           npx vitest run --coverage --coverage.provider=v8 --coverage.reporter=lcov
 
       - name: Set up Python
