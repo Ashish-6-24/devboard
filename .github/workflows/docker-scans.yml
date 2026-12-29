@@ -1,5 +1,5 @@
-# Builds and scans all 3 Docker images in parallel on pull requests only.
-# PRs never receive DOCKERHUB_TOKEN and push is literally false.
+# Builds and Trivy-scans all 3 Docker images in parallel on every PR and push to main.
+# Receives NO secrets and push is literally false — docker-push.yml handles trusted publishing.
 name: Docker Scans
 
 on:

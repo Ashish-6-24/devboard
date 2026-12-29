@@ -48,14 +48,15 @@ jobs:
       contents: read
     uses: ./.github/workflows/sast.yml
 
-  # Pull requests only: builds locally (literal push: false, no secrets) and blocks on CRITICAL/HIGH CVEs.
-  docker-pr-scan:
-    if: github.event_name == 'pull_request'
+  # Starts at t=0 in parallel with checks/sast/sonar on BOTH PRs and main (no secrets, literal push: false).
+  # Builds locally with type=gha cache and blocks on fixable CRITICAL/HIGH CVEs.
+  docker-scans:
+    name: Image scan (Trivy)
     permissions:
       contents: read
     uses: ./.github/workflows/docker-scans.yml
 
-  # Runs in parallel with docker-push while SonarCloud Free plan is non-blocking (no qualitygate.wait=true).
+  # Runs in parallel with docker-scans/docker-push while SonarCloud Free plan is non-blocking (no qualitygate.wait=true).
   # Re-add sonar-scan to gitops-bump.needs once qualitygate.wait=true is re-enabled.
   sonar-scan:
     needs: [checks]
@@ -66,9 +67,11 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
-  # Stage 2 (main only): builds once, Trivy-scans, logs in, and pushes after all fast checks pass.
+  # Stage 2 (main only): runs only after ALL checks AND Trivy image scans pass.
+  # Reuses the warm BuildKit cache written by docker-scans on the same main ref.
   docker-push:
-    needs: [secret-scanning, checks, sast]
+    name: Push images
+    needs: [secret-scanning, checks, sast, docker-scans]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
