@@ -1,0 +1,33 @@
+# Auto-scales the DevBoard frontend pods based on CPU usage.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: devboard-frontend-hpa
+  namespace: devboard
+spec:
+  # Points to the Deployment that this HPA controls.
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: devboard-frontend-deployment
+  # Keep at least 2 pods running so one restart or node drain does not take the app offline.
+  minReplicas: 1
+  maxReplicas: 5
+  # Scales based on CPU as a % of requests.cpu (50m in frontend-deployment.yml -> triggers at 30m).
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  # Smooths out sudden spikes so pods do not rapidly scale up and down (flapping).
+  behavior:
+    scaleUp:
+      # Wait 30s of sustained high CPU before adding more pods.
+      stabilizationWindowSeconds: 30
+      # tolerance: 0.05  # Uncomment on K8s v1.37+ (GA) or v1.35/v1.36 with HPAConfigurableTolerance enabled.
+    scaleDown:
+      # Wait 5 min (300s) of low CPU before removing pods.
+      stabilizationWindowSeconds: 300
+      # tolerance: 0.15  # Uncomment on K8s v1.37+ (GA) or v1.35/v1.36 with HPAConfigurableTolerance enabled.

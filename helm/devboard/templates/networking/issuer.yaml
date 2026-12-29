@@ -1,0 +1,22 @@
+{{- if .Values.certManager.createIssuer }}
+# Namespaced Issuer whose HTTP-01 solver targets this Helm release's Gateway.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Values.certManager.issuerName | default (printf "%s-letsencrypt" (include "devboard.fullname" .)) }}
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+spec:
+  acme:
+    server: {{ .Values.certManager.server }}
+    email: {{ .Values.certManager.email }}
+    privateKeySecretRef:
+      name: {{ include "devboard.fullname" . }}-acme-account-key
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - kind: Gateway
+                name: {{ include "devboard.fullname" . }}-gateway
+                namespace: {{ .Release.Namespace }}
+{{- end }}

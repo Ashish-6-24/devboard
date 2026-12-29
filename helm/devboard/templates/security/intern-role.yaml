@@ -1,0 +1,13 @@
+{{- if and .Values.rbac .Values.rbac.enabled }}
+# Read-only namespace Role for the optional intern ServiceAccount (no delete, no Secrets).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "devboard.fullname" . }}-intern-role
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["", "apps"]
+    resources: ["deployments", "services", "pods"]
+    verbs: ["get", "list", "watch"]
+{{- end }}

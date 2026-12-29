@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "devboard.fullname" . }}-backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+    app: devboard-backend
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      app: devboard-backend
+  template:
+    metadata:
+      labels:
+        {{- include "devboard.labels" . | nindent 8 }}
+        app: devboard-backend
+    spec:
+      # No pod here calls the Kubernetes API, so do not hand it a token.
+      automountServiceAccountToken: false
+      # Prevent injected *_SERVICE_HOST / *_PORT_* env vars from clashing.
+      enableServiceLinks: false
+      # Map container root to an unprivileged host UID (GA in K8s 1.36).
+      hostUsers: false
+      # Allow in-flight requests to drain before force-kill.
+      terminationGracePeriodSeconds: 600
+      securityContext:
+        # Opt into the runtime's default syscall filter instead of Unconfined.
+        seccompProfile:
+          type: RuntimeDefault
+        # Matches non-root USER 65532 in backend/Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: devboard-backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.port }}
+          env:
+            # Pulls full DB connection string from the ExternalSecret-managed Secret.
+            - name: POSTGRES_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devboard-secrets
+                  key: POSTGRES_URL
+            - name: PORT
+              value: {{ .Values.backend.port | quote }}
+            {{- if .Values.observability.enabled }}
+            # OpenTelemetry gRPC export (skipped until collector is deployed).
+            - name: OTEL_SERVICE_NAME
+              value: backend
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.observability.otlpGrpcEndpoint | quote }}
+            - name: OTEL_EXPORTER_OTLP_INSECURE
+              value: "true"
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "deployment.environment=helm,service.namespace={{ .Release.Namespace }}"
+            {{- end }}
+          # Restarts the pod if /health stops responding; readiness gates Service traffic.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # CPU/memory requests and limits from values.yaml.
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          securityContext:
+            # Block setuid privilege gain and privileged container mode.
+            allowPrivilegeEscalation: false
+            privileged: false
+            # Keep container rootfs immutable; writable /tmp is mounted below.
+            readOnlyRootFilesystem: true
+            # Drop all Linux capabilities; app binds an unprivileged port.
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

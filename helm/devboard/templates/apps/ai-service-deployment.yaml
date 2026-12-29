@@ -1,0 +1,115 @@
+{{- if .Values.ai.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "devboard.fullname" . }}-ai-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-service
+spec:
+  replicas: {{ .Values.ai.replicas }}
+  selector:
+    matchLabels:
+      app: devboard-ai-service
+  template:
+    metadata:
+      labels:
+        {{- include "devboard.labels" . | nindent 8 }}
+        app: devboard-ai-service
+    spec:
+      # This service never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      # Prevent injected *_SERVICE_HOST / *_PORT_* env vars from clashing.
+      enableServiceLinks: false
+      # Map container root to an unprivileged host UID (GA in K8s 1.36).
+      hostUsers: false
+      # Allow in-flight SSE streams to drain before force-kill.
+      terminationGracePeriodSeconds: 600
+      securityContext:
+        # Opt into the runtime's default syscall filter instead of Unconfined.
+        seccompProfile:
+          type: RuntimeDefault
+        # Matches non-root USER 10001 in ai-service/Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: ai-service
+          image: "{{ .Values.ai.image.repository }}:{{ .Values.ai.image.tag }}"
+          imagePullPolicy: {{ .Values.ai.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.ai.port }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ .Values.ai.port | quote }}
+            - name: TASK_SERVICE_URL
+              value: {{ .Values.ai.taskServiceUrl | quote }}
+            - name: MODEL_API_BASE
+              value: {{ .Values.ai.ollamaUrl | quote }}
+            - name: MODEL_NAME
+              value: {{ .Values.ai.modelName | quote }}
+            {{- if .Values.observability.enabled }}
+            # OpenTelemetry export (enabled only when collector is deployed).
+            - name: OTEL_SERVICE_NAME
+              value: ai-service
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.observability.otlpHttpEndpoint | quote }}
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: {{ printf "deployment.environment=helm,service.namespace=%s" .Release.Namespace | quote }}
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_METRICS_EXPORTER
+              value: otlp
+            - name: OTEL_LOGS_EXPORTER
+              value: otlp
+            - name: OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED
+              value: "true"
+            - name: OTEL_PYTHON_LOG_CORRELATION
+              value: "true"
+            - name: OTEL_PYTHON_EXCLUDED_URLS
+              value: health,metrics
+            - name: OTEL_TRACES_SAMPLER
+              value: parentbased_traceidratio
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: "1.0"
+            {{- end }}
+          # Checks if the AI service is ready to accept traffic.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # Restarts the pod if /health stops responding.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            {{- toYaml .Values.ai.resources | nindent 12 }}
+          securityContext:
+            # Block setuid privilege gain and privileged container mode.
+            allowPrivilegeEscalation: false
+            privileged: false
+            # Keep container rootfs immutable; writable /tmp is mounted below.
+            readOnlyRootFilesystem: true
+            # Drop all Linux capabilities; app binds an unprivileged port.
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

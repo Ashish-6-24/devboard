@@ -1,0 +1,115 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "devboard.fullname" . }}-postgres
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+    app: devboard-postgres
+spec:
+  serviceName: {{ .Values.postgres.serviceName }}
+  replicas: 1
+  # Keep PVCs across StatefulSet deletion/recreation to avoid accidental data loss.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      app: devboard-postgres
+  template:
+    metadata:
+      labels:
+        {{- include "devboard.labels" . | nindent 8 }}
+        app: devboard-postgres
+    spec:
+      # Postgres never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      # Prevent injected *_SERVICE_HOST / *_PORT_* env vars from clashing.
+      enableServiceLinks: false
+      # Allow time to flush checkpoints and close connections on node drain.
+      terminationGracePeriodSeconds: 600
+      # Map container root to an unprivileged host UID (requires idmap-capable nodes).
+      hostUsers: false
+      securityContext:
+        # Run as Alpine Postgres user (70:70) so PGDATA permissions match on initdb.
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        # Opt into the runtime's default syscall filter instead of Unconfined.
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image | quote }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          securityContext:
+            # Block setuid privilege gain and privileged mode.
+            allowPrivilegeEscalation: false
+            privileged: false
+            # Make the container root filesystem read-only; writable dirs are mounted below.
+            readOnlyRootFilesystem: true
+            # Drop all Linux capabilities (verify on first boot with PGDATA permissions).
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          env:
+            # Pulls DB credentials from the ExternalSecret-managed Secret.
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: devboard-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: devboard-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: devboard-secrets
+                  key: POSTGRES_DB
+            # Subdirectory avoids lost+found at the root of Azure Disk / cloud block volumes.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          # Waits until Postgres accepts queries (runs only after init scripts finish).
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: tmp
+              mountPath: /tmp
+            - name: run
+              mountPath: /var/run/postgresql
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- if .Values.postgres.storage.storageClassName }}
+        storageClassName: {{ .Values.postgres.storage.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage.size }}

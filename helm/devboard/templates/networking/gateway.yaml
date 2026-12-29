@@ -1,0 +1,37 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "devboard.fullname" . }}-gateway
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ .Values.gateway.className }}
+  listeners:
+    # Port 80 carries ACME challenges and optional HTTPS redirects.
+    # No hostname so raw load balancer URLs keep working.
+    - name: http
+      protocol: HTTP
+      port: {{ .Values.gateway.listenerPort }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- if .Values.gateway.tls.enabled }}
+    # HTTPS listener rendered only when TLS is enabled (needs its TLS Secret in this namespace).
+    - name: https
+      protocol: HTTPS
+      port: {{ .Values.gateway.tls.port }}
+      {{- if .Values.gateway.hostname }}
+      hostname: {{ .Values.gateway.hostname | quote }}
+      {{- end }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            group: ""
+            name: {{ .Values.gateway.tls.secretName | default (printf "%s-tls" (include "devboard.fullname" .)) }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- end }}
+{{- end }}

@@ -1,0 +1,10 @@
+# Read-only Role inside namespace devboard (no delete, no Secrets, no legacy extensions group).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: devboard
+  name: devboard-intern-role
+rules:
+- apiGroups: ["", "apps"]
+  resources: ["deployments", "services", "pods"]
+  verbs: ["get", "list", "watch"]

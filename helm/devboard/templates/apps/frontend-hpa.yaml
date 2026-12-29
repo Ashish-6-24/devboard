@@ -1,0 +1,30 @@
+{{- if .Values.frontend.hpa.enabled }}
+# Autoscales the frontend Deployment based on average CPU utilization.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "devboard.fullname" . }}-frontend-hpa
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+spec:
+  # Target Deployment name must match frontend-deployment.yaml metadata.name.
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "devboard.fullname" . }}-frontend
+  minReplicas: {{ .Values.frontend.hpa.minReplicas }}
+  maxReplicas: {{ .Values.frontend.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.frontend.hpa.targetCPUUtilizationPercentage }}
+  # Smooths out sudden spikes so pods do not rapidly scale up and down (flapping).
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300
+{{- end }}

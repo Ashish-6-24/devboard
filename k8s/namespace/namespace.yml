@@ -1,0 +1,7 @@
+# Dedicated namespace for the raw k8s/ DevBoard stack.
+kind: Namespace
+apiVersion: v1
+metadata:
+  name: devboard
+
+  

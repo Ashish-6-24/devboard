@@ -1,0 +1,117 @@
+# Tells Kubernetes how to run and manage the DevBoard backend API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devboard-backend-deployment
+  namespace: devboard
+  labels:
+    app: devboard-backend
+spec:
+  # Keeps 1 copy running and matches pods using the app label below.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devboard-backend
+  template:
+    metadata:
+      labels:
+        app: devboard-backend
+    spec:
+      # Do not give the pod a K8s API token
+      automountServiceAccountToken: false
+      # Stop K8s from injecting old Docker-link env vars that can clash with app vars.
+      enableServiceLinks: false
+      # Give the pod its own user namespace .
+      hostUsers: false
+      # Give the app up to 10 min to finish requests before K8s force-kills it.
+      terminationGracePeriodSeconds: 600
+      # Safety rules for the whole pod.
+      securityContext:
+        # Block roughly 40+ high-risk Linux system calls (out of 300+) using the runtime's default filter.
+        seccompProfile:
+          type: RuntimeDefault
+        # Always run as non-root user 65532 (matches backend/Dockerfile).
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+      - name: devboard-backend
+        image: ashish0624/devboard-backend:sha-c8ca191 # managed by bump.yml (image)
+        ports:
+          - containerPort: 8080
+        env:
+          # --- Database connection (credentials loaded safely from Kubernetes Secret) ---
+          - name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: devboard-secrets
+                key: POSTGRES_USER
+
+          - name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: devboard-secrets
+                key: POSTGRES_PASSWORD
+
+          - name: POSTGRES_DB
+            valueFrom:
+              secretKeyRef:
+                name: devboard-secrets
+                key: POSTGRES_DB
+
+          # Full DB connection string built from the env vars above.
+          - name: POSTGRES_URL
+            value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)?sslmode=disable
+
+          - name: PORT
+            value: "8080"
+
+          # --- Monitoring & tracing (OpenTelemetry over gRPC port 4317) ---
+          - name: OTEL_SERVICE_NAME
+            value: backend
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-collector-gateway.observability.svc.cluster.local:4317
+          - name: OTEL_EXPORTER_OTLP_INSECURE
+            value: "true"
+          - name: OTEL_RESOURCE_ATTRIBUTES
+            value: deployment.environment=raw,service.namespace=devboard
+        # Restarts the pod if /health stops responding 
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 15
+          periodSeconds: 10
+        # Waits until /health passes before sending user traffic to the pod.
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        # CPU and memory the pod asks for (requests) and cannot go over (limits).
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 192Mi   # GitOps demo: bumped from 128Mi via a Git change
+        # Safety rules just for this container.
+        securityContext:
+          # Stop processes from getting extra privileges (like sudo).
+          allowPrivilegeEscalation: false
+          # Never let the container act like host root.
+          privileged: false
+          # Make the container root filesystem read-only (writable /tmp mounted below).
+          readOnlyRootFilesystem: true
+          # Drop all Linux capabilities; this app only needs an unprivileged port.
+          capabilities:
+            drop:
+              - ALL
+        volumeMounts:
+          - name: tmp
+            mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

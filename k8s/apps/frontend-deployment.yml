@@ -1,0 +1,86 @@
+# Tells Kubernetes how to run and manage the DevBoard frontend.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devboard-frontend-deployment
+  namespace: devboard
+  labels:
+    app: devboard-frontend
+spec:
+  # Matches pods using the app label below.
+  # replicas is omitted so frontend-hpa.yml owns scaling (prevents GitOps/Argo CD from resetting it to 1).
+  # replicas: 1
+  selector:
+    matchLabels:
+      app: devboard-frontend
+  template:
+    metadata:
+      labels:
+        app: devboard-frontend
+    spec:
+      # Do not give the pod a K8s API token .
+      automountServiceAccountToken: false
+      # Stop K8s from injecting old Docker-link env vars that can clash with app vars.
+      enableServiceLinks: false
+      # Give the pod its own user namespace .
+      hostUsers: false
+      # Give the app up to 10 min to finish requests before K8s force-kills it.
+      terminationGracePeriodSeconds: 600
+      # Safety rules for the whole pod.
+      securityContext:
+        # Block roughly 40+ high-risk Linux system calls (out of 300+) by runtime default filter.
+        seccompProfile:
+          type: RuntimeDefault
+        # Always run as non-root user 65532 (matches frontend/Dockerfile).
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+      - name: devboard-frontend
+        image: ashish0624/devboard-frontend:sha-c8ca191 # managed by bump.yml (image)
+        # Port the frontend server listens on inside the container.
+        ports:
+        - containerPort: 4173
+          protocol: TCP
+        # Restarts the pod if / stops responding .
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 4173
+          initialDelaySeconds: 15
+          periodSeconds: 15
+        # Waits until / responds before sending user traffic to the pod.
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 4173
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        # CPU request set to 50m so the HPA (60% target -> 30m) does not scale on idle probe noise.
+        # Memory request = limit (128Mi) so K8s reserves what the app can actually use.
+        # Tune 50m CPU after checking real usage with: kubectl top pod -n devboard
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+        # Safety rules just for this container.
+        securityContext:
+          # Stop processes from getting extra privileges (like sudo).
+          allowPrivilegeEscalation: false
+          # Never let the container act like host root.
+          privileged: false
+          # Make the container root filesystem read-only (writable /tmp mounted below).
+          readOnlyRootFilesystem: true
+          # Drop all Linux capabilities; this app only needs an unprivileged port.
+          capabilities:
+            drop:
+              - ALL
+        volumeMounts:
+          - name: tmp
+            mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

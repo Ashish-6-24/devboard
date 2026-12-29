@@ -1,0 +1,17 @@
+DevBoard ({{ .Release.Name }}) has been deployed into namespace "{{ .Release.Namespace }}".
+
+1. Check pod and service status:
+   kubectl -n {{ .Release.Namespace }} get pods,svc,externalsecret
+
+2. Get the Gateway LoadBalancer address:
+   kubectl -n {{ .Release.Namespace }} get gateway {{ include "devboard.fullname" . }}-gateway
+{{- if .Values.gateway.tls.enabled }}
+
+3. Check your TLS certificate status:
+   kubectl -n {{ .Release.Namespace }} get certificate
+{{- end }}
+{{- if .Values.externalSecrets.enabled }}
+
+Note: Ensure the "{{ .Values.externalSecrets.storeName }}" ClusterSecretStore exists
+and contains secret "{{ .Values.externalSecrets.secretKey }}".
+{{- end }}

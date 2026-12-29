@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "devboard.fullname" . }}-frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+    app: devboard-frontend
+spec:
+  {{- if not .Values.frontend.hpa.enabled }}
+  # Omitted when HPA is enabled so helm upgrade never resets autoscaled replicas.
+  replicas: {{ .Values.frontend.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app: devboard-frontend
+  template:
+    metadata:
+      labels:
+        {{- include "devboard.labels" . | nindent 8 }}
+        app: devboard-frontend
+    spec:
+      # No pod here calls the Kubernetes API, so do not hand it a token.
+      automountServiceAccountToken: false
+      # Prevent injected *_SERVICE_HOST / *_PORT_* env vars from clashing.
+      enableServiceLinks: false
+      # Map container root to an unprivileged host UID (GA in K8s 1.36).
+      hostUsers: false
+      # Allow in-flight requests to drain before force-kill.
+      terminationGracePeriodSeconds: 600
+      securityContext:
+        # Opt into the runtime's default syscall filter instead of Unconfined.
+        seccompProfile:
+          type: RuntimeDefault
+        # Matches non-root USER 65532 in frontend/Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: devboard-frontend
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.frontend.containerPort }}
+          # Restarts if / hangs; readiness waits before sending Gateway traffic.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # CPU/memory requests and limits from values.yaml.
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          securityContext:
+            # Block setuid privilege gain and privileged container mode.
+            allowPrivilegeEscalation: false
+            privileged: false
+            # Keep container rootfs immutable; writable /tmp is mounted below.
+            readOnlyRootFilesystem: true
+            # Drop all Linux capabilities; app binds an unprivileged port.
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

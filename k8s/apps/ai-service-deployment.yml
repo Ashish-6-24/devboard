@@ -1,0 +1,153 @@
+# It keeps the app alive, sets its config and makes sure it runs safely.
+
+apiVersion: apps/v1
+kind: Deployment
+
+# Name and tags for this Deployment so Kubernetes can find and manage it.
+metadata:
+  name: devboard-ai-service-deployment
+  namespace: devboard
+  labels:
+    app: devboard-ai-service
+
+spec:
+  replicas: 1
+
+  # Tells the Deployment which pods belong to it by matching this label.
+  selector:
+    matchLabels:
+      app: devboard-ai-service
+
+  # Blueprint for each pod that Kubernetes creates.
+  template:
+    metadata:
+      # Give every pod this label so the selector above matches it.
+      labels:
+        app: devboard-ai-service
+
+    spec:
+      # Do not hand the pod a Kubernetes API token because this app never talks to the K8s API.
+      automountServiceAccountToken: false
+
+      # Use normal Kubernetes DNS names instead.
+      enableServiceLinks: false
+
+      # Put the pod in its own Linux user namespace so container root maps to an unprivileged host user.
+      hostUsers: false
+
+      terminationGracePeriodSeconds: 600
+
+      # Safety rules for the whole pod.
+      securityContext:
+        # Block roughly 40+ high-risk Linux system calls (out of 300+) using the runtime's default filter.
+        seccompProfile:
+          type: RuntimeDefault
+
+        # Force the container to run as a non-root user (matches USER 10001 in ai-service/Dockerfile).
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+
+      # List of containers to run inside this pod
+      containers:
+        - name: devboard-ai-service
+
+          image: ashish0624/devboard-ai-service:sha-c8ca191 # managed by bump.yml (image)
+          ports:
+            - containerPort: 3005
+              protocol: TCP
+
+          env:
+            - name: PORT
+              value: "3005"
+            # Where to reach the backend task service inside the cluster.
+            - name: TASK_SERVICE_URL
+              value: http://backend:8080
+            # Where the local Ollama AI model server lives.
+            - name: MODEL_API_BASE
+              value: http://ollama.ollama.svc.cluster.local:11434/v1
+
+            - name: MODEL_NAME
+              value: llama3.2:1b
+
+            # --- Monitoring & tracing (OpenTelemetry) ---
+            # Friendly name shown in Grafana/Jaeger/logs for this service.
+            - name: OTEL_SERVICE_NAME
+              value: ai-service
+            # Send telemetry data using HTTP with protobuf encoding.
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            # Address of the OpenTelemetry collector that receives traces, metrics, and logs.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector-gateway.observability.svc.cluster.local:4318
+            # Extra tags attached to all telemetry so you can filter by environment and namespace.
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: deployment.environment=raw,service.namespace=devboard
+            # Turn on OTLP export for traces, metrics, and logs.
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_METRICS_EXPORTER
+              value: otlp
+            - name: OTEL_LOGS_EXPORTER
+              value: otlp
+            # Automatically wire Python logging into OpenTelemetry.
+            - name: OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED
+              value: "true"
+            - name: OTEL_PYTHON_LOG_CORRELATION
+              value: "true"
+            # Skip tracing noisy health check and metrics endpoints.
+            - name: OTEL_PYTHON_EXCLUDED_URLS
+              value: health,metrics
+            # Keep 100% of traces (parentbased_traceidratio with arg 1.0).
+            - name: OTEL_TRACES_SAMPLER
+              value: parentbased_traceidratio
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: "1.0"
+
+          # Checks if the app is stuck and needs a restart.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3005
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+
+          # Checks if the app is ready to receive user traffic (used during rolling updates and Services).
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3005
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          # CPU and memory reserved for this container.
+
+          resources:
+            requests:
+              cpu: 25m
+              memory: 256Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+
+          # Safety rules just for this container.
+          securityContext:
+            # Stop processes inside the container from gaining extra privileges (like sudo).
+            allowPrivilegeEscalation: false
+            # Never let the container act like root on the host machine.
+            privileged: false
+            # Make the container root filesystem read-only (writable /tmp mounted below).
+            readOnlyRootFilesystem: true
+            # Drop all Linux capabilities; this app only needs an unprivileged port.
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tmp
+          emptyDir: {}

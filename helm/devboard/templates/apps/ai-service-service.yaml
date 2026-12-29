@@ -1,0 +1,19 @@
+{{- if .Values.ai.enabled }}
+# Internal ClusterIP Service for the AI service (rendered only when ai.enabled=true).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.ai.serviceName }}
+  labels:
+    {{- include "devboard.labels" . | nindent 4 }}
+    app: devboard-ai-service
+spec:
+  # Must match the pod label on ai-service-deployment.yaml to route traffic.
+  selector:
+    app: devboard-ai-service
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.ai.port }}
+      targetPort: {{ .Values.ai.port }}
+{{- end }}
