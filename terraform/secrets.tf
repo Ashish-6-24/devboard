@@ -32,6 +32,8 @@ locals {
 
 # Grants the Terraform caller permission to populate the secret out-of-band after apply.
 resource "azurerm_role_assignment" "caller_kv_officer" {
+  count = var.create_key_vault ? 1 : 0
+
   scope                = local.key_vault_id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.current.object_id

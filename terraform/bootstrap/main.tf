@@ -55,9 +55,19 @@ resource "azurerm_storage_account" "tfstate" {
   tags = local.tags
 }
 
+# Reads the currently signed-in Azure tenant and object ID so the caller gets blob RBAC automatically.
+data "azurerm_client_config" "current" {}
+
 # Private blob container storing devboard/aks/terraform.tfstate.
 resource "azurerm_storage_container" "tfstate" {
   name                  = var.container_name
   storage_account_id    = azurerm_storage_account.tfstate.id
   container_access_type = "private"
+}
+
+# Required for `use_azuread_auth = true` in ../backend.hcl (prevents 403 AuthorizationPermissionMismatch).
+resource "azurerm_role_assignment" "tfstate_contributor" {
+  scope                = azurerm_storage_account.tfstate.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = data.azurerm_client_config.current.object_id
 }

@@ -27,9 +27,9 @@ variable "kubernetes_version" {
 }
 
 variable "node_vm_size" {
-  description = "VM size for AKS system/worker nodes (Standard_D2s_v3 = 2 vCPU / 8 GiB RAM)."
+  description = "VM size for AKS system/worker nodes (Standard_D2s_v5 = 2 vCPU / 8 GiB RAM)."
   type        = string
-  default     = "Standard_D2s_v3"
+  default     = "Standard_D2s_v5"
 }
 
 variable "node_min_count" {

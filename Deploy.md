@@ -58,6 +58,7 @@ Install **Argo CD** from the separate `terraform/addons/` layer (keeps the `helm
 ```bash
 cd addons
 cp backend.hcl.example backend.hcl   # fill in your storage_account_name
+echo 'state_storage_account_name = "<your-storage-account>"' > local.auto.tfvars
 terraform init -backend-config=backend.hcl
 terraform plan -out=tfplan
 terraform apply tfplan
