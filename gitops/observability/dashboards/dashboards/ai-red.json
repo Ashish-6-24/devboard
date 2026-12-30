@@ -13,7 +13,7 @@
         "label": "Stack",
         "type": "custom",
         "query": "devboard,devboard-helm",
-        "current": { "text": "devboard", "value": "devboard" },
+        "current": { "text": "devboard-helm", "value": "devboard-helm" },
         "options": []
       }
     ]

@@ -5,7 +5,7 @@ fullnameOverride: ""
 # OpenTelemetry tracing endpoints and optional browser trace ingestion route.
 observability:
   # Keep false until otel-collector-gateway is deployed in namespace observability.
-  enabled: false
+  enabled: true
   otlpGrpcEndpoint: http://otel-collector-gateway.observability.svc.cluster.local:4317
   otlpHttpEndpoint: http://otel-collector-gateway.observability.svc.cluster.local:4318
   # Route /otlp/v1/traces from the browser to the Collector's dedicated browser
