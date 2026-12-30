@@ -121,7 +121,7 @@ gateway:
 certManager:
   createIssuer: true
   issuerName: ""
-  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  server: https://acme-v02.api.letsencrypt.org/directory
   email: "" # Optional: ACME account email (set only if certManager.createIssuer is true)
 
 # Optional read-only namespace RBAC for an intern ServiceAccount (disabled by default).
