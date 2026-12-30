@@ -9,6 +9,9 @@ metadata:
     app.kubernetes.io/component: ai-service
 spec:
   replicas: {{ .Values.ai.replicas }}
+  # Release the old pod's memory/CPU before scheduling the new one on capped 2-node clusters.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: devboard-ai-service

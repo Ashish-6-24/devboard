@@ -4,6 +4,10 @@ admin:
   userKey: admin-user
   passwordKey: admin-password
 
+# Release the old pod's memory/CPU before scheduling the new one on capped 2-node clusters.
+deploymentStrategy:
+  type: Recreate
+
 persistence:
   enabled: false
 
@@ -78,8 +82,8 @@ datasources:
             queries:
               - name: "Request rate"
                 query: 'sum(rate(traces_span_metrics_calls_total{$$__tags}[5m]))'
-              - name: "p95 latency"
-                query: 'histogram_quantile(0.95, sum(rate(traces_span_metrics_duration_seconds_bucket{$$__tags}[5m])) by (le))'
+              - name: "p95 latency (ms)"
+                query: 'histogram_quantile(0.95, sum(rate(traces_span_metrics_duration_milliseconds_bucket{$$__tags}[5m])) by (le))'
 
           serviceMap:
             datasourceUid: prometheus

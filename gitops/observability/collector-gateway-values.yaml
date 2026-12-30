@@ -4,6 +4,7 @@ replicaCount: 1        # stateless — raise it once you trust the pipeline
 # contrib, not -k8s: -k8s lacks these components. v0.149.0 renamed them all to snake_case.
 image:
   repository: otel/opentelemetry-collector-contrib
+  tag: "0.158.0"
 command:
   name: otelcol-contrib
 
@@ -32,11 +33,13 @@ ports:
     enabled: true
   otlp-http:
     enabled: true
-  prometheus:
+  metrics:
     enabled: true
-    containerPort: 8889
-    servicePort: 8889
+    containerPort: 8888
+    servicePort: 8888
     protocol: TCP
+  prometheus:
+    enabled: false
   # Dedicated port for browser spans. The Gateway exposes ONLY this port, and only
   # for /otlp/v1/traces, so untrusted input never shares a pipeline with the services.
   otlp-browser:
@@ -96,6 +99,7 @@ config:
   connectors:
     span_metrics:
       histogram:
+        unit: ms
         explicit:
           buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s, 30s, 60s]
       dimensions:

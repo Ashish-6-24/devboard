@@ -22,26 +22,6 @@ spec:
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: devboard-backend
-  namespace: observability
-  labels:
-    app.kubernetes.io/part-of: devboard
-spec:
-  namespaceSelector:
-    matchNames:
-      - devboard
-      - devboard-helm
-  selector:
-    matchLabels:
-      app: devboard-backend
-  endpoints:
-    - port: http
-      path: /metrics
-      interval: 30s
----
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
   name: otel-collector-gateway
   namespace: observability
 spec:
@@ -53,8 +33,6 @@ spec:
       app.kubernetes.io/name: opentelemetry-collector
   endpoints:
     - port: metrics
-      interval: 30s
-    - port: prometheus
       interval: 30s
 ---
 apiVersion: monitoring.coreos.com/v1
@@ -71,4 +49,5 @@ spec:
       app.kubernetes.io/name: envoy
   podMetricsEndpoints:
     - port: metrics
+      path: /stats/prometheus
       interval: 30s
