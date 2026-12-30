@@ -9,7 +9,7 @@ metadata:
 spec:
   secretName: devboard-tls
   dnsNames:
-    - ashish-devboard.duckdns.org
+    - devboard-ashish.duckdns.org
   issuerRef:
     name: letsencrypt-staging
     kind: ClusterIssuer

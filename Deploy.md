@@ -7,7 +7,7 @@ This guide covers **local dev** (Docker Compose) and **Azure AKS deployment** (T
 - Azure CLI (`az login`), Terraform `>= 1.11`, `kubectl`, `helm`, `jq`, `openssl`
 - Docker Desktop / Engine (for local builds & Compose)
 - A globally unique **Storage Account name** (3–24 lowercase alphanumeric) and **Key Vault name** (3–24 alphanumeric/hyphens)
-- Optional: DuckDNS subdomain `ashish-devboard.duckdns.org` for trusted HTTPS
+- Optional: DuckDNS subdomain `devboard-ashish.duckdns.org` for trusted HTTPS
 
 ---
 
@@ -128,7 +128,7 @@ kubectl apply -f gitops/argocd/devboard-helm.yaml
    ```bash
    kubectl -n devboard-helm get gateway devboard-gateway
    ```
-2. Point `ashish-devboard.duckdns.org` to that Public IP in DuckDNS.
+2. Point `devboard-ashish.duckdns.org` to that Public IP in DuckDNS.
 3. In `helm/devboard/values.yaml`, set:
    - `gateway.tls.enabled: true`
    - `certManager.createIssuer: true`

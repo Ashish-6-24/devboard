@@ -12,7 +12,7 @@ spec:
     - name: devboard-gateway
       sectionName: http
   hostnames:
-    - ashish-devboard.duckdns.org
+    - devboard-ashish.duckdns.org
   rules:
     - matches:
         - path:

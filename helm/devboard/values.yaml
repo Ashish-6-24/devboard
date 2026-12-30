@@ -103,7 +103,7 @@ gateway:
   className: envoy
   listenerPort: 80
   # DuckDNS hostname pointing to the AKS Gateway LoadBalancer Public IP.
-  hostname: "ashish-devboard.duckdns.org"
+  hostname: "devboard-ashish.duckdns.org"
   # Off by default: the chart still works before cert-manager / DNS are ready.
   tls:
     enabled: false

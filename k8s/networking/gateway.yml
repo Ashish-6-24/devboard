@@ -20,7 +20,7 @@ spec:
     - name: https
       protocol: HTTPS
       port: 443
-      hostname: ashish-devboard.duckdns.org
+      hostname: devboard-ashish.duckdns.org
       tls:
         mode: Terminate
         certificateRefs:
