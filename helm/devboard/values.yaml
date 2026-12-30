@@ -106,7 +106,7 @@ gateway:
   hostname: "devboard-ashish.duckdns.org"
   # Off by default: the chart still works before cert-manager / DNS are ready.
   tls:
-    enabled: false
+    enabled: true
     port: 443
     # Must be in the Gateway's namespace. Empty -> "<fullname>-tls".
     secretName: ""
